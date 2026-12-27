@@ -1,0 +1,3 @@
+[submodule "Vendor/ish"]
+	path = Vendor/ish
+	url = https://github.com/ish-app/ish
