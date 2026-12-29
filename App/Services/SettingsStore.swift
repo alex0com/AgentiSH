@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 @Observable
 final class SettingsStore {
-    private static let key = "agentios.appSettings"
+    private static let key = "localagent.appSettings"
 
     var settings: AppSettings {
         didSet {

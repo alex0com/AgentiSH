@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scripted OpenAI-compatible inference server for agentios tests and UI development.
+"""Scripted OpenAI-compatible inference server for Local Agent Shell tests and UI development.
 
 Standard library only. Behaves like llama.cpp, vLLM, mlx-vlm or a generic server
 (--engine), streams at a configurable speed (--tps), and picks a scenario from the last
@@ -11,7 +11,7 @@ user message:
   "tags"         reasoning inline as <think>...</think>
   "harmony"      gpt-oss Harmony channels in content
   "tool"         a tool call, then a final answer once the tool result is sent back
-  "agent"        calls run_command (agentios's iSH tool) to write and print out.txt, then
+  "agent"        calls run_command (the app's Linux tool) to write and print out.txt, then
                  answers with what the command printed
   "error"        an error in the middle of the stream
   "long N"       N tokens of mixed markdown (tables, code, lists, math) for performance work
@@ -155,7 +155,11 @@ class Handler(BaseHTTPRequestHandler):
         if raw is None:
             raw = self.read_body()
         try:
-            return json.loads(raw or b"{}")
+            body = json.loads(raw or b"{}")
+            if ARGS.log_requests:
+                with open(ARGS.log_requests, "a") as log:
+                    log.write(json.dumps({"path": self.path, "body": body}) + "\n")
+            return body
         except json.JSONDecodeError:
             return {}
 
@@ -402,6 +406,7 @@ def main():
     parser.add_argument("--api-key", default="", help="require this API key")
     parser.add_argument("--image-model", default="", help="also list an image model with this name")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--log-requests", default="", metavar="FILE", help="append each JSON request body to FILE, one per line")
     ARGS = parser.parse_args()
     server = ThreadingHTTPServer((ARGS.host, ARGS.port), Handler)
     server.daemon_threads = True

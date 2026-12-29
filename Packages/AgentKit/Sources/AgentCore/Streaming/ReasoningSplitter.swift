@@ -6,8 +6,9 @@ import Foundation
 /// `<|channel>thought`…`<channel|>`, …) split across chunk boundaries, templates that open the tag
 /// in the prompt (only `</think>` appears in the output), and OpenAI Harmony channels.
 ///
-/// A closing tag before any opening tag always means the reply started inside the reasoning, even
-/// when the template wasn't analyzed: what came before it is reclassified as reasoning. Reasoning that arrives in a separate field
+/// When the analyzed template opens the tag in the prompt, the reply is reasoning from its first
+/// token. Without that knowledge, a closing tag before any opening tag still means the reply started
+/// inside the reasoning: what came before it is reclassified as reasoning. Reasoning that arrives in a separate field
 /// (`reasoning_content`, `reasoning`) doesn't go through the splitter.
 public struct ReasoningSplitter: Sendable {
     public enum Output: Sendable, Hashable {
@@ -47,6 +48,11 @@ public struct ReasoningSplitter: Sendable {
     private var harmonyMode: HarmonyMode = .content
     private var harmonyHeader = ""
     private var harmonyEngaged = false
+    /// Started inside the reasoning and nothing has come yet: a model may still write the opening tag
+    /// the prompt already has, which is dropped.
+    private var mayRepeatOpen = false
+    /// Started inside the reasoning and the closing tag hasn't come yet.
+    private var insideOpeningReasoning = false
 
     /// - Parameters:
     ///   - enabled: `false` passes everything through as content ("disable reasoning parsing").
@@ -62,6 +68,12 @@ public struct ReasoningSplitter: Sendable {
         }
         harmony = true
         startsInside = tags != nil
+        if startsInside {
+            insidePair = pairs.first
+            sawTag = true
+            mayRepeatOpen = true
+            insideOpeningReasoning = true
+        }
     }
 
     /// A splitter for a model's template and Thinking choice.
@@ -82,6 +94,10 @@ public struct ReasoningSplitter: Sendable {
         }
         return processTags(final: false)
     }
+
+    /// The template opened the reasoning in the prompt and the reply never closed it: when the reply
+    /// stopped normally, it was a plain answer after all (see `StreamAccumulator`).
+    public var neverClosedOpeningReasoning: Bool { insideOpeningReasoning }
 
     /// Emits whatever is still buffered at the end of the stream.
     public mutating func flush() -> [Output] {
@@ -115,10 +131,23 @@ public struct ReasoningSplitter: Sendable {
         let harmonyTags = harmony ? Self.harmonyMarkers : []
         while true {
             if let pair = insidePair {
+                if mayRepeatOpen {
+                    let leading = buffer.drop { $0.isWhitespace }
+                    if leading.hasPrefix(pair.open) {
+                        buffer = String(leading.dropFirst(pair.open.count))
+                        mayRepeatOpen = false
+                        continue
+                    }
+                    if !final, leading.isEmpty || pair.open.hasPrefix(leading) {
+                        break  // could still be the repeated opening tag
+                    }
+                    mayRepeatOpen = false
+                }
                 if let range = buffer.range(of: pair.close) {
                     emit(.reasoning(String(buffer[..<range.lowerBound])))
                     buffer = String(buffer[range.upperBound...])
                     insidePair = nil
+                    insideOpeningReasoning = false
                     atSegmentStart = true
                     continue
                 }

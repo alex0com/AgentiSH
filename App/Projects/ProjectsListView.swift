@@ -1,9 +1,9 @@
 import AgentCore
+import AgentLinux
 import AgentLocal
-import ISHKit
 import SwiftUI
 
-/// First column: the projects, then the Linux environment, the models and servers.
+/// First column: the projects, then the Linux that runs, the models and servers.
 struct ProjectsListView: View {
     @Bindable var navigator: Navigator
     @Environment(AppModel.self) private var app
@@ -32,10 +32,17 @@ struct ProjectsListView: View {
                 }
             }
 
-            Section {
-                LinuxStatusRow(state: app.linuxState)
-            } header: {
-                Text("Linux")
+            if let running = app.linux.machineOwner {
+                Section {
+                    LinuxStatusRow(container: running, title: app.workspace(running.id)?.displayName)
+                        .contextMenu {
+                            Button("Stop Linux", systemImage: "stop.circle") { Task { await running.stop() } }
+                        }
+                } header: {
+                    Text("Linux")
+                } footer: {
+                    Text("One project's Linux runs at a time; another project's commands stop it when it's idle.")
+                }
             }
 
             Section("Models") {
@@ -59,7 +66,7 @@ struct ProjectsListView: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationTitle("AgentiSH")
+        .navigationTitle("Local Agent Shell")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Settings", systemImage: "gearshape") { navigator.sheet = .settings }
@@ -164,51 +171,6 @@ private struct ProjectRow: View {
         case .loaded(let id) where id == workspace.modelID: return "in memory"
         case .loading(let id, _) where id == workspace.modelID: return "loading…"
         default: return nil
-        }
-    }
-}
-
-/// The Linux environment's state: installing on first launch, then ready.
-private struct LinuxStatusRow: View {
-    let state: ISHKernel.State
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "terminal")
-                .foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Alpine Linux (iSH)")
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            }
-            Spacer()
-            if case .installing(let fraction) = state {
-                ProgressView(value: fraction)
-                    .frame(width: 60)
-            } else if state == .booting {
-                ProgressView()
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var detail: String {
-        switch state {
-        case .idle: "Starting…"
-        case .installing(let fraction): "Setting up (\(Int(fraction * 100))%)…"
-        case .booting: "Starting…"
-        case .ready: "Ready"
-        case .failed(let message): message
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .ready: .green
-        case .failed: .red
-        default: .secondary
         }
     }
 }

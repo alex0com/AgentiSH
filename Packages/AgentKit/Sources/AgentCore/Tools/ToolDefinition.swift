@@ -3,7 +3,7 @@ import Foundation
 public enum ToolSourceKind: String, Codable, Sendable, Hashable {
     /// A tool from an MCP server.
     case mcp
-    /// A built-in agent tool the app runs itself (files, shell and packages in iSH).
+    /// A built-in agent tool the app runs itself (files, shell and packages in the project's Linux).
     case app
 }
 

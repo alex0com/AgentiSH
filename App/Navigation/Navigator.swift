@@ -131,9 +131,9 @@ final class Navigator {
     }
 
     /// Creates a project and opens a new task in it.
-    func createProject(name: String, model: ModelChoice) {
+    func createProject(name: String, model: ModelChoice, linux: LinuxEnvironment) {
         Task {
-            guard let workspace = await app.createProject(name: name, connectionID: model.connectionID, modelID: model.modelID) else { return }
+            guard let workspace = await app.createProject(name: name, connectionID: model.connectionID, modelID: model.modelID, linux: linux) else { return }
             open(workspaceID: workspace.id, newChat: true)
         }
     }

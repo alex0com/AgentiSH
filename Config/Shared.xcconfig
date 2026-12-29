@@ -1,4 +1,4 @@
-// Build settings shared by every configuration of the agentios app target.
+// Build settings shared by every configuration of the LocalAgentShell app target.
 
 IPHONEOS_DEPLOYMENT_TARGET = 27.0
 TARGETED_DEVICE_FAMILY = 1,2
@@ -13,9 +13,9 @@ SWIFT_STRICT_CONCURRENCY = targeted
 ENABLE_USER_SCRIPT_SANDBOXING = YES
 GENERATE_INFOPLIST_FILE = NO
 INFOPLIST_FILE = App/Resources/Info.plist
-MARKETING_VERSION = 0.1.0
+MARKETING_VERSION = 0.2.0
 CURRENT_PROJECT_VERSION = 1
-PRODUCT_NAME = agentios
+PRODUCT_NAME = LocalAgentShell
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 DEAD_CODE_STRIPPING = YES

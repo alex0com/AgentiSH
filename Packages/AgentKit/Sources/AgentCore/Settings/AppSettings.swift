@@ -124,6 +124,10 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var mcpHandshakeTimeoutSeconds: Double
     public var toolLogRetentionDays: Int
 
+    // Linux
+    /// The distribution, release and kernel New Project starts with.
+    public var defaultLinux: LinuxEnvironment
+
     // Connections
 
     // Feedback
@@ -163,6 +167,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         mcpRequestTimeoutSeconds = 300
         mcpHandshakeTimeoutSeconds = 10
         toolLogRetentionDays = 30
+        defaultLinux = LinuxEnvironment()
         haptics = true
         showRawOutputToggle = false
         disableReasoningParsing = false
@@ -213,6 +218,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         mcpRequestTimeoutSeconds = value(.mcpRequestTimeoutSeconds, mcpRequestTimeoutSeconds)
         mcpHandshakeTimeoutSeconds = value(.mcpHandshakeTimeoutSeconds, mcpHandshakeTimeoutSeconds)
         toolLogRetentionDays = value(.toolLogRetentionDays, toolLogRetentionDays)
+        defaultLinux = value(.defaultLinux, defaultLinux)
         haptics = value(.haptics, haptics)
         showRawOutputToggle = value(.showRawOutputToggle, showRawOutputToggle)
         disableReasoningParsing = value(.disableReasoningParsing, disableReasoningParsing)
@@ -249,6 +255,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         try container.encode(mcpRequestTimeoutSeconds, forKey: .mcpRequestTimeoutSeconds)
         try container.encode(mcpHandshakeTimeoutSeconds, forKey: .mcpHandshakeTimeoutSeconds)
         try container.encode(toolLogRetentionDays, forKey: .toolLogRetentionDays)
+        try container.encode(defaultLinux, forKey: .defaultLinux)
         try container.encode(haptics, forKey: .haptics)
         try container.encode(showRawOutputToggle, forKey: .showRawOutputToggle)
         try container.encode(disableReasoningParsing, forKey: .disableReasoningParsing)
@@ -260,7 +267,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         case showAgenticTurnStats, alwaysExpandToolCalls, fullHeightCodeBlocks, disableAutoScroll, titleMode
         case titlePrompt, pasteLongTextToFileLength, maxImageMegapixels, pdfAsImages, renderMath
         case confirmDelete, keepDeletedDays, starterPrompts, maxAgenticTurns, mcpRequestTimeoutSeconds, mcpHandshakeTimeoutSeconds
-        case toolLogRetentionDays, haptics
+        case toolLogRetentionDays, defaultLinux, haptics
         case showRawOutputToggle, disableReasoningParsing
     }
 }

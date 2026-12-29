@@ -25,5 +25,5 @@ __pycache__/
 # Xcode build output
 *.xcresult
 
-# Downloaded at build time (Tools/fetch-rootfs.sh)
-ISHKit/Resources/rootfs.tar.gz
+# Reference copy of Swipterm (github.com/swipt-automation/Swipterm), not part of the app
+Swipterm/

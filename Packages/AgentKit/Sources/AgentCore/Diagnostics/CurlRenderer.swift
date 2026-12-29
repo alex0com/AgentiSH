@@ -19,9 +19,9 @@ public struct CurlExample: Identifiable, Sendable, Hashable {
 
 /// Renders the app's real requests as curl commands.
 public enum CurlRenderer {
-    public static let keyPlaceholder = "$AGENTIOS_API_KEY"
+    public static let keyPlaceholder = "$LOCALAGENT_API_KEY"
 
-    /// Renders a request. With `revealKey == false` the API key is replaced by `$AGENTIOS_API_KEY`.
+    /// Renders a request. With `revealKey == false` the API key is replaced by `$LOCALAGENT_API_KEY`.
     public static func render(_ request: URLRequest, revealKey: Bool = false) -> String {
         var lines = commandLines(request, revealKey: revealKey)
         if let body = request.httpBody, !body.isEmpty {
@@ -48,7 +48,7 @@ public enum CurlRenderer {
                     shown = keyPlaceholder
                 }
             }
-            // Double quotes so $AGENTIOS_API_KEY expands in the shell.
+            // Double quotes so $LOCALAGENT_API_KEY expands in the shell.
             let needsExpansion = shown.contains(keyPlaceholder)
             lines.append("  -H " + (needsExpansion ? doubleQuote("\(name): \(shown)") : quote("\(name): \(shown)")))
         }

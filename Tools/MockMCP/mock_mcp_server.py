@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal stdio MCP server for agentios tests. Standard library only.
+"""Minimal stdio MCP server for Local Agent Shell tests. Standard library only.
 
 Tools: echo(text), add(a, b), slow(seconds) with progress notifications, image() returning a
 1x1 PNG, fail() returning an error result, heartbeat() that pings the client mid-call. Prompts: greet(name). Resources: mock://readme,

@@ -42,6 +42,11 @@ public struct ExecSpec: Sendable, Hashable {
         self.captureLimit = captureLimit
     }
 
+    /// `string` in single quotes, for a POSIX shell.
+    public static func shellQuoted(_ string: String) -> String {
+        "'" + string.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     /// `/bin/sh -c <script>`.
     public static func shell(_ script: String, stdin: Data? = nil, workdir: String? = nil, timeout: Duration = .seconds(60), captureLimit: Int = 1 << 20) -> ExecSpec {
         ExecSpec(argv: ["/bin/sh", "-c", script], stdin: stdin, workdir: workdir, timeout: timeout, captureLimit: captureLimit)
@@ -65,7 +70,7 @@ public struct ExecResult: Sendable, Hashable {
     }
 }
 
-/// Runs commands in the Linux environment: iSH on the device, the host shell in tests.
+/// Runs commands in the project's Linux: a container on the device (AgentLinux), the host shell in tests.
 public protocol CommandRunner: Sendable {
     /// Runs one command. Cancelling the calling task kills the command.
     func exec(_ spec: ExecSpec) async throws -> ExecResult

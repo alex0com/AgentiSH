@@ -1,4 +1,5 @@
 import AgentCore
+import AgentLinux
 import AgentLocal
 import SwiftUI
 
@@ -92,10 +93,10 @@ struct ModelChooserSections: View {
     }
 }
 
-/// Name and model for a new project.
+/// Name, model and Linux for a new project.
 struct NewProjectSheet: View {
     let preset: ModelChoice?
-    let onCreate: (String, ModelChoice) -> Void
+    let onCreate: (String, ModelChoice, LinuxEnvironment) -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -103,6 +104,7 @@ struct NewProjectSheet: View {
     @State private var selection: ModelChoice?
     @State private var showingLibrary = false
     @State private var showingAddServer = false
+    @State private var linux: LinuxEnvironment?
 
     var body: some View {
         NavigationStack {
@@ -111,8 +113,12 @@ struct NewProjectSheet: View {
                     TextField("Project Name", text: $name)
                         .textInputAutocapitalization(.words)
                         .submitLabel(.done)
+                    LinuxEnvironmentRow(title: "Linux", environment: Binding(
+                        get: { linux ?? app.settings.defaultLinux },
+                        set: { linux = $0 }
+                    ))
                 } footer: {
-                    Text("The agent works in its own folder, which you also see in the Files app under AgentiSH → Projects.")
+                    Text("The agent works in its own folder, which you also see in the Files app under LocalAgent → Projects, and in a Linux of the project's own.")
                 }
                 ModelChooserSections(selection: $selection, getModels: { showingLibrary = true }, addServer: { showingAddServer = true })
             }
@@ -125,7 +131,7 @@ struct NewProjectSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
                         guard let selection else { return }
-                        onCreate(name, selection)
+                        onCreate(name, selection, linux ?? app.settings.defaultLinux)
                     }
                     .disabled(selection == nil)
                 }

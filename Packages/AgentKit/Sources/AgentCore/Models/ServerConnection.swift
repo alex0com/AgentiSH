@@ -99,7 +99,7 @@ public struct ServerConnection: Identifiable, Codable, Sendable, Hashable {
     }
 
     /// Placeholder address of the built-in on-device "server".
-    public static let onDeviceBaseURL = URL(string: "agentios-device://local")!
+    public static let onDeviceBaseURL = URL(string: "localagent-device://local")!
 
     /// The built-in "server" for models that run on this device.
     public static func onDevice(name: String = "On This iPhone") -> ServerConnection {

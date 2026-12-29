@@ -129,7 +129,7 @@ public struct MLXProvider: InferenceProvider {
     }
 }
 
-/// Converts between agentios's request types and mlx-swift-lm's.
+/// Converts between the app's request types and mlx-swift-lm's.
 enum MLXRequestMapper {
     /// Messages (with images when the model sees them), tools and chat-template variables.
     static func userInput(for request: ChatRequest) -> UserInput {

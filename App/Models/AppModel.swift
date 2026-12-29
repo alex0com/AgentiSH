@@ -1,8 +1,9 @@
 import AgentCore
+import AgentLinux
 import AgentLocal
 import AgentMCP
+import AgentPrompt
 import AgentTools
-import ISHKit
 import Observation
 import SwiftUI
 
@@ -38,10 +39,12 @@ final class AppModel {
     let interactions = InteractionCenter()
     /// Models that run on this device (MLX).
     let onDevice = OnDeviceLibrary()
-    /// Runs the agent's commands in iSH.
-    let commandRunner = ISHCommandRunner()
-    /// Tool state for the whole session (whether apk's index was updated).
+    /// Every project's Linux container.
+    let linux: LinuxContainers
+    /// Tool state for the whole session (whether package indexes were updated).
     let toolState = AgentToolState()
+    /// The built-in prompts with the user's edits (Settings → Prompts).
+    private(set) var prompts = PromptLibrary()
     @ObservationIgnored private let mcpBridge: MCPDelegateBridge
 
     private(set) var connections: [ServerConnection] = []
@@ -53,8 +56,6 @@ final class AppModel {
     private(set) var mcpServers: [MCPServerConfig] = []
     private(set) var mcpStates: [UUID: MCPServerState] = [:]
     private(set) var isLoaded = false
-    /// The Linux environment (iSH): installing on first launch, then booting.
-    private(set) var linuxState: ISHKernel.State = .idle
     var startupError: String?
     var toast: Toast?
 
@@ -63,9 +64,6 @@ final class AppModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     var settings: AppSettings { settingsStore.settings }
-
-    /// Set in Settings to reset the Linux environment at the next launch.
-    static let resetLinuxKey = "resetLinuxOnLaunch"
 
     private init() {
         let secrets = KeychainSecretStore()
@@ -76,22 +74,23 @@ final class AppModel {
             startupError = "Couldn't open the database: \(error.localizedDescription). Chats won't be saved."
             database = try! AppDatabase.inMemory()
         }
+        linux = LinuxContainers(projectsDirectory: Self.projectsDirectoryURL)
         let bridge = MCPDelegateBridge()
         mcpBridge = bridge
         mcpHost = MCPHost(secrets: secrets, delegate: bridge)
         bridge.app = self
         Haptics.isEnabled = settingsStore.settings.haptics
         OnDeviceProvider.register()
-        // A reset asked for in Settings: the kernel can't restart, so it happens before booting.
-        if UserDefaults.standard.bool(forKey: Self.resetLinuxKey) {
-            UserDefaults.standard.set(false, forKey: Self.resetLinuxKey)
-            try? ISHKernel.resetRoot()
+        linux.onEnvironmentChange = { [weak self] id, environment in
+            guard let self, var workspace = self.workspace(id) else { return }
+            workspace.linux = environment
+            Task { await self.saveWorkspace(workspace) }
         }
-        ISHKernel.shared.addObserver { [weak self] state in
-            Task { @MainActor in self?.linuxState = state }
+        linux.projectName = { [weak self] id in self?.workspace(id)?.displayName }
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.linux.reclaimMemory() }
         }
         Task { await load() }
-        Task.detached(priority: .userInitiated) { try? await ISHKernel.shared.boot() }
     }
 
     func load() async {
@@ -101,6 +100,7 @@ final class AppModel {
             conversationCounts = try await database.conversationCounts()
             deletedConversations = try await database.allDeletedConversations()
             mcpServers = try await database.mcpServers()
+            prompts = PromptLibrary(stored: try await database.promptEntries())
         } catch {
             startupError = error.localizedDescription
         }
@@ -133,6 +133,7 @@ final class AppModel {
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            linux.resume()
             startPolling()
         case .background:
             pollTask?.cancel()
@@ -143,6 +144,13 @@ final class AppModel {
                 model.stopAllGenerations()
             }
             BackgroundActivity.shared.appMovedToBackground()
+            // Linux keeps running while a reply does (its commands need it), then stops until the
+            // app is back.
+            if BackgroundActivity.shared.isIdle {
+                linux.suspend()
+            } else {
+                BackgroundActivity.shared.onIdleInBackground = { [weak self] in self?.linux.suspend() }
+            }
         default:
             break
         }
@@ -290,16 +298,30 @@ final class AppModel {
         projects.filter { $0.connectionID == connectionID }
     }
 
-    /// `Documents/Projects`, mounted at `/projects` in iSH.
-    var projectsDirectory: URL { ISHKernel.Locations.standard.projects }
+    /// `Documents/Projects`: each project's folder is mounted at `/projects/<folder>` in its Linux.
+    static var projectsDirectoryURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Projects", isDirectory: true)
+    }
 
-    /// Where a project's files are, on the device and in iSH.
+    var projectsDirectory: URL { Self.projectsDirectoryURL }
+
+    /// Where a project's files are, on the device and in its Linux.
     func paths(for workspace: Workspace) -> GuestPaths {
         GuestPaths(projectsHost: projectsDirectory, slug: workspace.folder ?? workspace.id.uuidString)
     }
 
-    /// Creates a project with its folder, using `modelID` on `connectionID`.
-    func createProject(name: String, connectionID: UUID, modelID: String) async -> Workspace? {
+    /// The project's Linux container. Projects from before containers get the default environment.
+    func container(for workspace: Workspace) -> LinuxContainer {
+        linux.container(
+            for: workspace.id,
+            folder: workspace.folder ?? workspace.id.uuidString,
+            environment: workspace.linux ?? settings.defaultLinux
+        )
+    }
+
+    /// Creates a project with its folder and Linux, using `modelID` on `connectionID`. Linux starts
+    /// setting up right away.
+    func createProject(name: String, connectionID: UUID, modelID: String, linux environment: LinuxEnvironment) async -> Workspace? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = trimmed.isEmpty ? "Project" : trimmed
         let fileManager = FileManager.default
@@ -309,9 +331,10 @@ final class AppModel {
         let folder = Workspace.folderName(for: displayName, existing: existing)
         do {
             try fileManager.createDirectory(at: projectsDirectory.appendingPathComponent(folder), withIntermediateDirectories: true)
-            let workspace = try await database.createProject(name: displayName, folder: folder, connectionID: connectionID, modelID: modelID)
+            let workspace = try await database.createProject(name: displayName, folder: folder, connectionID: connectionID, modelID: modelID, linux: environment)
             replaceWorkspace(workspace)
             prepareOnDeviceWorkspace(workspace)
+            container(for: workspace).prepare()
             return workspace
         } catch {
             showError("Couldn't create the project: \(error.localizedDescription)")
@@ -322,7 +345,7 @@ final class AppModel {
     /// The project's terminal (one per project, kept while the app runs).
     func terminal(for workspace: Workspace) -> TerminalSession {
         if let existing = terminals[workspace.id] { return existing }
-        let session = TerminalSession(directory: paths(for: workspace).projectGuest)
+        let session = TerminalSession(container: container(for: workspace), directory: paths(for: workspace).projectGuest)
         terminals[workspace.id] = session
         return session
     }
@@ -400,6 +423,9 @@ final class AppModel {
     /// the project back); its files stay unless `deleteFiles`.
     func removeProject(_ workspace: Workspace, deleteFiles: Bool) async {
         await removeWorkspace(workspace)
+        terminals.removeValue(forKey: workspace.id)?.close()
+        // Containers take a lot of space; a recovered project sets its Linux up again.
+        await linux.deleteContainer(for: workspace.id)
         if deleteFiles, let folder = workspace.folder, !folder.isEmpty {
             try? FileManager.default.removeItem(at: projectsDirectory.appendingPathComponent(folder))
         }
@@ -511,6 +537,26 @@ final class AppModel {
     func settingsChanged() {
         Haptics.isEnabled = settings.haptics
         for model in workspaceModels.values { model.settingsChanged() }
+    }
+
+    // MARK: Prompts
+
+    /// Saves an edited or added prompt entry.
+    func savePrompt(_ entry: PromptEntry) async {
+        prompts.save(entry)
+        if prompts.stored[entry.id] != nil {
+            try? await database.save(entry)
+        } else {
+            try? await database.deletePromptEntry(id: entry.id)
+        }
+        for model in workspaceModels.values { model.promptsChanged() }
+    }
+
+    /// Puts a built-in entry back to its default, or deletes an added one.
+    func resetPrompt(id: String) async {
+        prompts.remove(id: id)
+        try? await database.deletePromptEntry(id: id)
+        for model in workspaceModels.values { model.promptsChanged() }
     }
 
     // MARK: Toasts

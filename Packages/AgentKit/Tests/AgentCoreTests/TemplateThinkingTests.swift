@@ -174,3 +174,19 @@ struct ChatTemplateSourceTests {
         }
     }
 }
+
+@Suite("Qwen3.5 thinking")
+struct Qwen35ThinkingTests {
+    @Test func opensThinkTagInThePrompt() throws {
+        let result = try TemplateThinkingTests.analyze("qwen3.5")
+        #expect(result.startsOpen(choice: nil), "On by default, and the prompt ends with <think>")
+        #expect(result.openTag == "<think>" && result.closeTag == "</think>")
+    }
+
+    @Test func splitterStartsInThinking() throws {
+        let template = try TemplateThinkingTests.analyze("qwen3.5")
+        let settings = EffectiveSettings(thinkingTemplate: template)
+        var splitter = ReasoningSplitter(settings: settings)
+        #expect(splitter.feed("Let me think") == [.reasoning("Let me think")])
+    }
+}

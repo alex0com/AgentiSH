@@ -2,7 +2,7 @@ import Foundation
 import AgentCore
 import MCP
 
-/// agentios's MCP host: owns one connection per configured server, shared by all workspaces.
+/// The app's MCP host: owns one connection per configured server, shared by all workspaces.
 ///
 /// Workspaces choose which servers they use (`ToolSelection.mcpServerIDs`); servers connect on
 /// demand the first time a workspace needs their tools, prompts or resources.

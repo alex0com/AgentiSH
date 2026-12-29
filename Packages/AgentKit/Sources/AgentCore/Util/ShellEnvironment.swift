@@ -51,7 +51,7 @@ public enum ShellEnvironment {
     static func readLoginPATH() -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: userShell)
-        process.arguments = ["-l", "-c", "printf '__AGENTIOS_PATH__%s' \"$PATH\""]
+        process.arguments = ["-l", "-c", "printf '__LOCALAGENT_PATH__%s' \"$PATH\""]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = Pipe()
@@ -71,7 +71,7 @@ public enum ShellEnvironment {
         }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let text = String(decoding: data, as: UTF8.self)
-        guard let range = text.range(of: "__AGENTIOS_PATH__") else { return nil }
+        guard let range = text.range(of: "__LOCALAGENT_PATH__") else { return nil }
         let path = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
         return path.isEmpty ? nil : path
     }

@@ -8,10 +8,12 @@ let package = Package(
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "AgentCore", targets: ["AgentCore"]),
+        // The prompt library: built-in full and compact prompt sets, user edits on top.
+        .library(name: "AgentPrompt", targets: ["AgentPrompt"]),
         .library(name: "AgentMarkdown", targets: ["AgentMarkdown"]),
         .library(name: "AgentMCP", targets: ["AgentMCP"]),
         .library(name: "AgentTranscript", targets: ["AgentTranscript"]),
-        // The agent's built-in tools and prompt; the runtime boundary (`CommandRunner`) iSH implements.
+        // The agent's built-in tools and prompt; the runtime boundary (`CommandRunner`) AgentLinux implements.
         .library(name: "AgentTools", targets: ["AgentTools"]),
         // Test helpers: a scripted provider and a host-shell `CommandRunner` (macOS).
         .library(name: "AgentTesting", targets: ["AgentTesting"]),
@@ -25,8 +27,15 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "AgentPrompt",
+            dependencies: [
+                .product(name: "Jinja", package: "swift-jinja"),
+            ]
+        ),
+        .target(
             name: "AgentCore",
             dependencies: [
+                "AgentPrompt",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Jinja", package: "swift-jinja"),
             ]
@@ -51,7 +60,7 @@ let package = Package(
         ),
         .target(
             name: "AgentTools",
-            dependencies: ["AgentCore"]
+            dependencies: ["AgentCore", "AgentPrompt"]
         ),
         .target(
             name: "AgentTesting",
@@ -60,6 +69,10 @@ let package = Package(
         .testTarget(
             name: "AgentToolsTests",
             dependencies: ["AgentTools", "AgentTesting", "AgentCore"]
+        ),
+        .testTarget(
+            name: "AgentPromptTests",
+            dependencies: ["AgentPrompt"]
         ),
         .testTarget(
             name: "AgentTranscriptTests",

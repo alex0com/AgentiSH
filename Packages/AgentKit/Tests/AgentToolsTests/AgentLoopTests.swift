@@ -67,7 +67,7 @@ struct AgentLoopTests {
             connection: .openAICompatible(baseURL: URL(string: "http://fake.invalid")!),
             apiKey: nil,
             modelID: "fake",
-            settings: EffectiveSettings(systemPrompt: AgentPrompts.system(projectPath: fixture.paths.projectGuest, listing: [], instructions: nil)),
+            settings: EffectiveSettings(systemPrompt: AgentPrompts.system(projectPath: fixture.paths.projectGuest, system: .alpine, listing: [], instructions: nil)),
             supportsVision: false,
             tools: await router.tools(for: ToolSelection()),
             options: generation

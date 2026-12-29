@@ -1,3 +1,4 @@
+import AgentPrompt
 import Foundation
 import GRDB
 
@@ -30,13 +31,13 @@ public final class AppDatabase: Sendable {
         try AppDatabase(DatabaseQueue())
     }
 
-    /// `Library/Application Support/agentios/agentios.sqlite` inside `container`
+    /// `Library/Application Support/LocalAgentShell/LocalAgentShell.sqlite` inside `container`
     /// (the App Group container on iOS, so extensions can share it), or the app's own Application Support.
     public static func defaultURL(container: URL? = nil) -> URL {
         let base = container?.appendingPathComponent("Library/Application Support", isDirectory: true)
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".agentios")
-        return base.appendingPathComponent("agentios", isDirectory: true).appendingPathComponent("agentios.sqlite")
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".localagent")
+        return base.appendingPathComponent("LocalAgentShell", isDirectory: true).appendingPathComponent("LocalAgentShell.sqlite")
     }
 
     static var migrator: DatabaseMigrator {
@@ -92,6 +93,17 @@ public final class AppDatabase: Sendable {
         migrator.registerMigration("v2-no-model-profiles") { db in
             try db.execute(sql: "DROP TABLE IF EXISTS custom_profile")
             try db.execute(sql: "DROP TABLE IF EXISTS hidden_profile")
+        }
+        migrator.registerMigration("v3-prompt-entries") { db in
+            // The user's changes to built-in prompts and the sections they added.
+            try db.execute(sql: "CREATE TABLE prompt_entry (id TEXT PRIMARY KEY, json BLOB NOT NULL)")
+        }
+        migrator.registerMigration("v4-local-agent-shell-tool-ids") { db in
+            // The built-in tools' source ID changed with the app's name; grants, disabled tools and
+            // the tool log keep working.
+            for table in ["workspace", "tool_grant", "tool_log"] {
+                try db.execute(sql: "UPDATE \(table) SET json = CAST(REPLACE(CAST(json AS TEXT), 'agentios.tools', 'localagent.tools') AS BLOB)")
+            }
         }
         return migrator
     }
@@ -186,10 +198,10 @@ extension AppDatabase {
     }
 
     /// Creates a project at the end of the list.
-    public func createProject(name: String, folder: String, connectionID: UUID, modelID: String, at date: Date = Date()) async throws -> Workspace {
+    public func createProject(name: String, folder: String, connectionID: UUID, modelID: String, linux: LinuxEnvironment? = nil, at date: Date = Date()) async throws -> Workspace {
         try await writer.write { db in
             let nextIndex = (try Int.fetchOne(db, sql: "SELECT MAX(sortIndex) FROM workspace") ?? -1) + 1
-            let workspace = Workspace(connectionID: connectionID, modelID: modelID, name: name, folder: folder,
+            let workspace = Workspace(connectionID: connectionID, modelID: modelID, name: name, folder: folder, linux: linux,
                                       sortIndex: nextIndex, lastOpenedAt: date, createdAt: date, updatedAt: date)
             try Self.upsert(workspace, db: db)
             return workspace
@@ -276,6 +288,30 @@ extension AppDatabase {
     public func deleteMCPServer(id: UUID) async throws {
         try await writer.write { db in
             try db.execute(sql: "DELETE FROM mcp_server WHERE id = ?", arguments: [id.uuidString])
+        }
+    }
+}
+
+// MARK: - Prompts
+
+extension AppDatabase {
+    /// The user's prompt entries (changed built-ins and added sections).
+    public func promptEntries() async throws -> [PromptEntry] {
+        try await writer.read { db in
+            try Data.fetchAll(db, sql: "SELECT json FROM prompt_entry").compactMap { try? DBCoding.decode(PromptEntry.self, $0) }
+        }
+    }
+
+    public func save(_ entry: PromptEntry) async throws {
+        let data = try DBCoding.encode(entry)
+        try await writer.write { db in
+            try db.execute(sql: "INSERT OR REPLACE INTO prompt_entry (id, json) VALUES (?, ?)", arguments: [entry.id, data])
+        }
+    }
+
+    public func deletePromptEntry(id: String) async throws {
+        try await writer.write { db in
+            try db.execute(sql: "DELETE FROM prompt_entry WHERE id = ?", arguments: [id])
         }
     }
 }

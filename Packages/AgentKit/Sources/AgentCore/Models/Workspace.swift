@@ -1,3 +1,4 @@
+import AgentPrompt
 import Foundation
 
 /// Which tool sources and individual tools are enabled.
@@ -58,11 +59,35 @@ public enum AgentPermissionMode: String, Codable, Sendable, Hashable, CaseIterab
     }
 }
 
-/// A project: a folder the agent works in, a model, and the project's tasks (conversations),
-/// settings and tools.
+/// The Linux a project's commands run in: a distribution in a container of the project's own.
+public struct LinuxEnvironment: Codable, Sendable, Hashable {
+    public enum Kernel: Codable, Sendable, Hashable {
+        /// The kernel built into the app, which runs as native code: only programs are emulated. Fast.
+        case builtIn
+        /// The distribution's own kernel, emulated with its programs. Slower, but the real kernel.
+        case distribution
+        /// One installed release of the distribution's kernel.
+        case release(String)
+    }
+
+    /// The distribution's ID, e.g. `debian` (AgentLinux's `LinuxDistribution`).
+    public var distribution: String
+    /// The release's key in the catalog, e.g. `trixie`; `nil` = the recommended release.
+    public var release: String?
+    public var kernel: Kernel
+
+    public init(distribution: String = "debian", release: String? = nil, kernel: Kernel = .builtIn) {
+        self.distribution = distribution
+        self.release = release
+        self.kernel = kernel
+    }
+}
+
+/// A project: a folder the agent works in, a model, a Linux container, and the project's tasks
+/// (conversations), settings and tools.
 ///
-/// The folder is `Documents/Projects/<folder>` on the device and `/projects/<folder>` in iSH. The
-/// model can be changed; the tasks stay.
+/// The folder is `Documents/Projects/<folder>` on the device and `/projects/<folder>` in the
+/// project's Linux. The model can be changed; the tasks stay.
 public struct Workspace: Identifiable, Codable, Sendable, Hashable {
     public var id: UUID
     public var connectionID: UUID
@@ -74,6 +99,10 @@ public struct Workspace: Identifiable, Codable, Sendable, Hashable {
     public var folder: String?
     /// `nil` = `.ask`.
     public var permissionMode: AgentPermissionMode?
+    /// The project's Linux; `nil` for projects from before containers, which choose one when opened.
+    public var linux: LinuxEnvironment?
+    /// The prompt set; `nil` = compact for on-device models, full for servers.
+    public var promptProfile: PromptProfile?
     /// How the model's chat template switches thinking; `nil` = the standard levels.
     public var thinkingTemplate: TemplateThinking?
     /// "This Model" settings: overrides for this model on this server.
@@ -99,6 +128,7 @@ public struct Workspace: Identifiable, Codable, Sendable, Hashable {
         name: String? = nil,
         folder: String? = nil,
         permissionMode: AgentPermissionMode? = nil,
+        linux: LinuxEnvironment? = nil,
         isListed: Bool = true,
         lastConversationID: UUID? = nil,
         sortIndex: Int = 0,
@@ -115,6 +145,7 @@ public struct Workspace: Identifiable, Codable, Sendable, Hashable {
         self.name = name
         self.folder = folder
         self.permissionMode = permissionMode
+        self.linux = linux
         self.isListed = isListed
         self.lastConversationID = lastConversationID
         self.sortIndex = sortIndex

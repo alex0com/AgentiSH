@@ -1,5 +1,7 @@
 import AgentCore
+import AgentLinux
 import AgentMCP
+import AgentPrompt
 import AgentTools
 import Observation
 import SwiftUI
@@ -71,25 +73,50 @@ final class WorkspaceModel {
     }
 
     private func rebuildEngine() {
+        let container = app.container(for: workspace)
         agentTools = AgentToolSource(
-            runner: app.commandRunner,
+            runner: ContainerCommandRunner(container: container),
             paths: paths,
+            system: container.system,
             limits: connection.isOnDevice ? .onDevice : .remote,
-            state: app.toolState
+            state: app.toolState,
+            profile: promptProfile,
+            prompts: app.prompts
         )
         engine = ChatEngine(store: app.database, toolRouter: ToolRouter(providers: [agentTools, app.mcpHost]), delegate: self)
     }
 
     // MARK: Project
 
-    /// The project's folder, on the device and in iSH.
+    /// The project's folder, on the device and in its Linux.
     var paths: GuestPaths { app.paths(for: workspace) }
+
+    /// The project's Linux.
+    var container: LinuxContainer { app.container(for: workspace) }
 
     var permissionMode: AgentPermissionMode { workspace.permissionMode ?? .ask }
 
-    /// The agent's system prompt: what iSH is and how to work, the project's files, and its
-    /// `AGENT.md`. Settings' own system prompt is added after it.
+    /// The prompt set: the project's choice, or compact for on-device models and full for servers.
+    var promptProfile: PromptProfile { workspace.promptProfile ?? .automatic(isOnDevice: connection.isOnDevice) }
+
+    /// Chooses the prompt set (`nil` = automatic); tool descriptions change with it.
+    func setPromptProfile(_ profile: PromptProfile?) {
+        updateWorkspace { $0.promptProfile = profile }
+        promptsChanged()
+    }
+
+    /// The prompt library or set changed: tool descriptions are rebuilt when no reply runs.
+    func promptsChanged() {
+        if controllers.values.allSatisfy({ !$0.isGenerating }) { rebuildEngine() } else { engineRebuildPending = true }
+    }
+
+    /// The agent's system prompt, from the project's prompt set: what the project's Linux is and how
+    /// to work, the project's files, and its `AGENT.md`. Settings' own system prompt is added after it.
     func agentSystemPrompt(adding custom: String?) -> String {
+        // Setup learns the release's full name; the tools describe the system with it from then on.
+        if container.system != agentTools.system || promptProfile != agentTools.profile {
+            promptsChanged()
+        }
         let folder = paths.projectHost
         let fileManager = FileManager.default
         try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -97,8 +124,24 @@ final class WorkspaceModel {
             .filter { $0.lastPathComponent != ".DS_Store" }
             .map { url in url.lastPathComponent + (((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false) ? "/" : "") }
             .sorted()
-        let instructions = try? String(contentsOf: folder.appendingPathComponent("AGENT.md"), encoding: .utf8)
-        var prompt = AgentPrompts.system(projectPath: paths.projectGuest, listing: entries, instructions: instructions)
+        let profile = promptProfile
+        let context = AgentPrompts.context(
+            projectName: displayName,
+            projectPath: paths.projectGuest,
+            system: container.system,
+            listing: entries,
+            instructions: ProjectInstructions.load(from: folder, limit: profile == .compact ? 2_000 : 32_000),
+            model: workspace.modelID,
+            device: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        )
+        var prompt: String
+        do {
+            prompt = try app.prompts.systemPrompt(profile, context: context)
+        } catch {
+            // An edited section that doesn't render: say which, and use the built-in prompts.
+            app.showError(error.localizedDescription)
+            prompt = (try? PromptLibrary().systemPrompt(profile, context: context)) ?? ""
+        }
         if let custom = custom?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
             prompt += "\n\n" + custom
         }
@@ -128,8 +171,9 @@ final class WorkspaceModel {
     func generationOptions() -> GenerationOptions {
         var options = GenerationOptions(settings: app.settings, workingDirectory: paths.projectGuest)
         options.contextBudgetTokens = contextBudgetTokens
-        options.compactionPrompt = AgentPrompts.compaction
-        options.compactionSummaryPrefix = AgentPrompts.compactionSummary("")
+        let profile = promptProfile
+        options.compactionPrompt = (try? app.prompts.utility("compaction", profile: profile)) ?? AgentPrompts.compaction
+        options.compactionSummaryPrefix = app.prompts.compactionSummaryPrefix(profile)
         return options
     }
 
@@ -148,6 +192,7 @@ final class WorkspaceModel {
     func workspaceChangedElsewhere(_ updated: Workspace) {
         workspace.isListed = updated.isListed
         workspace.sortIndex = updated.sortIndex
+        workspace.linux = updated.linux
     }
 
     func settingsChanged() {
@@ -209,7 +254,7 @@ final class WorkspaceModel {
     func refreshAvailableTools() async {
         var selection = workspace.tools
         selection.disabledToolKeys = []
-        var all: [ToolDefinition] = AgentToolSource.definitions
+        var all: [ToolDefinition] = AgentToolSource.definitions(for: container.system, profile: promptProfile, prompts: app.prompts)
         if !selection.mcpServerIDs.isEmpty { all += await app.mcpHost.tools(for: selection) }
         availableTools = all
     }

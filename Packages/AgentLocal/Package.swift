@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// On-device models for agentios: MLX (open-weight models from Hugging Face). Apple platforms
+// On-device models for Local Agent Shell: MLX (open-weight models from Hugging Face). Apple platforms
 // only: MLX needs Metal, so this package is kept apart from AgentKit, whose tests also run on
 // Linux.
 let package = Package(

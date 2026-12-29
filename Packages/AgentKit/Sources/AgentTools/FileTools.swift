@@ -4,7 +4,7 @@ import Foundation
 /// read_file, write_file, edit_file, list_files, find_files and grep.
 ///
 /// Files in the project are read and written directly (much faster than through the emulator).
-/// Other paths go through commands in iSH.
+/// Other paths go through commands in the project's Linux.
 struct FileTools: Sendable {
     let paths: GuestPaths
     let runner: any CommandRunner
@@ -328,7 +328,7 @@ struct FileTools: Sendable {
     }
 
     static func quote(_ string: String) -> String {
-        "'" + string.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        ExecSpec.shellQuoted(string)
     }
 
     /// A folder's entries, folders first, then by name; hidden files included.

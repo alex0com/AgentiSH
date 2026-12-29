@@ -85,7 +85,7 @@ struct ImageActions {
 }
 
 extension ImageActions {
-    /// "Edit This Image" was for image models, which agentios doesn't have.
+    /// "Edit This Image" was for image models, which this app doesn't have.
     static func canEdit(_ workspace: WorkspaceModel) -> Bool {
         false
     }
@@ -173,7 +173,7 @@ enum ImageSaving {
 
         var errorDescription: String? {
             switch self {
-            case .denied: "AgentiSH isn't allowed to add photos. Turn it on in Settings → Privacy & Security → Photos."
+            case .denied: "Local Agent Shell isn't allowed to add photos. Turn it on in Settings → Privacy & Security → Photos."
             case .noData: "The image has no data."
             }
         }

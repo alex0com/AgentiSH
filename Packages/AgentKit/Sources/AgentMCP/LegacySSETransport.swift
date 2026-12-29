@@ -24,7 +24,7 @@ public actor LegacySSETransport: Transport {
         self.url = url
         self.headers = headers
         self.http = http
-        self.logger = Logger(label: "agentios.mcp.sse")
+        self.logger = Logger(label: "localagent.mcp.sse")
         (stream, continuation) = AsyncThrowingStream<Data, Swift.Error>.makeStream(bufferingPolicy: .unbounded)
     }
 

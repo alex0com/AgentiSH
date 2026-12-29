@@ -60,12 +60,30 @@ struct ReasoningSplitterTests {
         #expect(result.content == "Use the <think> tag like this.")
     }
 
+    /// A template that opens <think> in the prompt: the reply is thinking from its first token.
     @Test(arguments: [1, 4, 9])
-    func startsOpenTemplatesReclassify(size: Int) {
+    func startsOpenTemplatesStartInReasoning(size: Int) {
         let result = split("I should add 2 and 2.</think>\n\nIt is 4.", startsOpenWith: Self.think, size: size)
-        #expect(result.reclassified)
+        #expect(!result.reclassified)
         #expect(result.reasoning == "I should add 2 and 2.")
         #expect(result.content.trimmingCharacters(in: .whitespacesAndNewlines) == "It is 4.")
+    }
+
+    @Test func startsOpenShowsThinkingRightAway() {
+        var splitter = ReasoningSplitter(startsOpenWith: Self.think)
+        #expect(splitter.feed("The user wants") == [.reasoning("The user wants")])
+        #expect(splitter.feed(" a list.") == [.reasoning(" a list.")])
+        #expect(splitter.neverClosedOpeningReasoning)
+        #expect(splitter.feed("</think>Done.") == [.content("Done.")])
+        #expect(!splitter.neverClosedOpeningReasoning)
+    }
+
+    /// Some models write the opening tag again although the prompt has it.
+    @Test(arguments: [1, 3, 20])
+    func startsOpenDropsARepeatedOpeningTag(size: Int) {
+        let result = split("\n<think>\nHmm.</think>Answer", startsOpenWith: Self.think, size: size)
+        #expect(result.reasoning == "\nHmm.")
+        #expect(result.content == "Answer")
     }
 
     /// Qwen3.5's template opens <think> in the prompt; without the analyzed template the closing
@@ -86,10 +104,21 @@ struct ReasoningSplitterTests {
         #expect(result.content == "It is noon.")
     }
 
+    /// The template opens <think>, but the model answers without closing it and stops: the
+    /// accumulator turns the "thinking" into the answer. Cut off by the length limit, it stays thinking.
     @Test func plainAnswerWithStartsOpenTemplate() {
-        let result = split("Plain answer.", startsOpenWith: Self.think, size: 3)
-        #expect(!result.reclassified)
-        #expect(result.content == "Plain answer.")
+        var accumulator = StreamAccumulator(splitter: ReasoningSplitter(startsOpenWith: Self.think))
+        _ = accumulator.apply(.contentDelta("Plain "))
+        #expect(accumulator.blocks.first?.isThinking == true)
+        _ = accumulator.apply(.contentDelta("answer."))
+        let changes = accumulator.apply(.finished(.stop))
+        #expect(changes.contains { if case .blocksReplaced = $0 { return true } else { return false } })
+        #expect(accumulator.blocks == [.text("Plain answer.")])
+
+        var truncated = StreamAccumulator(splitter: ReasoningSplitter(startsOpenWith: Self.think))
+        _ = truncated.apply(.contentDelta("Still thinking"))
+        _ = truncated.apply(.finished(.length))
+        #expect(truncated.blocks.first?.isThinking == true)
     }
 
     @Test func seedTagsStartOpen() {
@@ -140,7 +169,7 @@ struct ReasoningSplitterTests {
             closeTag: "</think>"
         )
         var on = ReasoningSplitter(settings: EffectiveSettings(thinking: "On", thinkingTemplate: template))
-        #expect(on.feed("Thoughts</think>Answer").contains(.reclassifyContentAsReasoning))
+        #expect(on.feed("Thoughts</think>Answer") == [.reasoning("Thoughts"), .content("Answer")])
         var off = ReasoningSplitter(settings: EffectiveSettings(thinking: "Off", thinkingTemplate: template))
         #expect(off.feed("Answer") == [.content("Answer")])
     }
@@ -330,7 +359,8 @@ struct StreamAccumulatorTests {
     }
 
     @Test func reclassifyEmitsBlocksReplaced() {
-        var accumulator = StreamAccumulator(splitter: ReasoningSplitter(startsOpenWith: ("<think>", "</think>")))
+        // Without the template: the closing tag shows the reply started inside the reasoning.
+        var accumulator = StreamAccumulator(splitter: ReasoningSplitter())
         var changes: [AccumulatorChange] = []
         changes += accumulator.apply(.contentDelta("Reasoning first"))
         changes += accumulator.apply(.contentDelta("</think>Then answer"))

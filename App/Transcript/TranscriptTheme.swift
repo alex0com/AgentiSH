@@ -177,7 +177,7 @@ struct LRUCache<Key: Hashable, Value> {
 
 extension NSAttributedString.Key {
     /// Marks a thematic break (drawn as a rule).
-    static let transcriptRule = NSAttributedString.Key("agentios.rule")
+    static let transcriptRule = NSAttributedString.Key("localagent.rule")
     /// Block quote depth (drawn as bars on the leading side).
-    static let transcriptQuoteDepth = NSAttributedString.Key("agentios.quoteDepth")
+    static let transcriptQuoteDepth = NSAttributedString.Key("localagent.quoteDepth")
 }

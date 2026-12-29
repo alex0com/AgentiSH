@@ -6,7 +6,10 @@ import XCTest
 /// Start the mock server first, and uninstall the app so it starts without servers:
 ///
 ///     python3 Tools/MockServer/mock_server.py --port 8080 --vision --tps 80
-///     xcrun simctl uninstall booted local.agentish.app   # or your bundle ID from Config/Local.xcconfig
+///     xcrun simctl uninstall booted local.localagent.app   # or your bundle ID from Config/Local.xcconfig
+///
+/// Projects set their Linux up from the network; to use a local Alpine image instead, run
+/// `Tools/fetch-test-rootfs.sh` and pass `TEST_RUNNER_LOCALAGENT_LINUX_ARCHIVE=<its path>` to xcodebuild.
 ///
 /// Each flow starts from the first-launch screen, so run one test per fresh install.
 @MainActor
@@ -16,11 +19,14 @@ final class SmokeTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        if let archive = ProcessInfo.processInfo.environment["LOCALAGENT_LINUX_ARCHIVE"] {
+            app.launchEnvironment["LOCALAGENT_LINUX_ARCHIVE"] = archive
+        }
         app.launch()
     }
 
-    /// The agent runs a command in iSH: the mock model calls run_command, the user allows it, and
-    /// the command's output (from Alpine Linux in the app) comes back in the reply.
+    /// The agent runs a command in the project's Linux: the mock model calls run_command, the user
+    /// allows it, and the command's output comes back in the reply.
     func testAgentRunsACommandInLinux() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SERVER_ADDRESS"]?.isEmpty == false, "Runs against the mock server only")
         createProject(named: "Agent Test", server: "127.0.0.1:8080", model: "mock-qwen3-8b")
@@ -30,7 +36,7 @@ final class SmokeTests: XCTestCase {
         snapshot("agent-permission")
         allow.tap()
         // The mock model answers with the tool's output: `exit 0` and what `cat out.txt` printed.
-        XCTAssertTrue(element(labelContaining: "agent-ok").waitForExistence(timeout: 120), "The command's output from iSH should come back")
+        XCTAssertTrue(element(labelContaining: "agent-ok").waitForExistence(timeout: 120), "The command's output from Linux should come back")
         snapshot("agent-result")
 
         // The project's terminal is a shell in the same folder: the agent's file is there.

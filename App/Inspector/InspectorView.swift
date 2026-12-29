@@ -1,6 +1,8 @@
 import AgentCore
+import AgentLinux
 import AgentLocal
 import AgentMCP
+import AgentPrompt
 import SwiftUI
 
 /// Settings for this chat or this model: model status, sampling with sources, thinking, system
@@ -22,6 +24,10 @@ struct InspectorView: View {
         NavigationStack {
             Form {
                 projectSection
+                LinuxInspectorSection(container: workspace.container) {
+                    navigator.isInspectorPresented = false
+                    navigator.isTerminalPresented = true
+                }
                 modelSection
 
                 Section {
@@ -113,6 +119,18 @@ struct InspectorView: View {
                     Text(mode.label).tag(mode)
                 }
             }
+            Picker("Agent Prompt", selection: Binding(
+                get: { workspace.workspace.promptProfile },
+                set: { profile in
+                    workspace.setPromptProfile(profile)
+                    Haptics.tap()
+                }
+            )) {
+                Text("Automatic (\(PromptProfile.automatic(isOnDevice: workspace.connection.isOnDevice).label))").tag(PromptProfile?.none)
+                ForEach(PromptProfile.allCases, id: \.self) { profile in
+                    Text(profile.label).tag(PromptProfile?.some(profile))
+                }
+            }
             if let budget = workspace.contextBudgetTokens {
                 LabeledContent("Context for Tasks", value: MetricsFormatter.compactTokens(budget))
             }
@@ -131,7 +149,7 @@ struct InspectorView: View {
         switch workspace.permissionMode {
         case .ask: "The agent reads files freely and asks before it changes files, runs commands or installs packages."
         case .allowEdits: "The agent changes files in the project without asking, and asks before it runs commands or installs packages."
-        case .allowAll: "The agent never asks. Commands run in Alpine Linux in the app and can't reach the rest of the iPhone, but they can change or delete the project's files."
+        case .allowAll: "The agent never asks. Commands run in the project's Linux in the app and can't reach the rest of the iPhone, but they can change or delete the project's files."
         }
     }
 

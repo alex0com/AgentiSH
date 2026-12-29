@@ -1,14 +1,13 @@
 import Foundation
 
-/// Maps paths the model uses (guest paths in iSH) to files the app can reach directly.
+/// Maps paths the model uses (guest paths in the project's Linux) to files the app can reach
+/// directly.
 ///
-/// The app's `Documents/Projects` folder is mounted in iSH at `/projects`, so a project is
-/// `/projects/<slug>` inside iSH and `Documents/Projects/<slug>` on the device. File tools work on
-/// those host files natively (fast, and the same in tests). Any other path (`/etc`, `/usr`, …)
-/// lives in iSH's fakefs, whose metadata is in `meta.db`, so it is only ever touched through
-/// commands in iSH, never written from outside.
+/// The project's folder `Documents/Projects/<slug>` is mounted in its Linux at `/projects/<slug>`.
+/// File tools work on those host files natively (fast, and the same in tests). Any other path
+/// (`/etc`, `/usr`, …) is in the container's disk image, so it is only reached through commands.
 public struct GuestPaths: Sendable, Hashable {
-    /// Where the projects folder is mounted inside iSH.
+    /// Where project folders are mounted in Linux.
     public static let projectsMount = "/projects"
     /// The guest home folder (`~`).
     public static let home = "/root"
@@ -23,7 +22,7 @@ public struct GuestPaths: Sendable, Hashable {
         self.slug = slug
     }
 
-    /// The project folder inside iSH.
+    /// The project folder in Linux.
     public var projectGuest: String { "\(Self.projectsMount)/\(slug)" }
     /// The project folder on the device.
     public var projectHost: URL { projectsHost.appendingPathComponent(slug, isDirectory: true) }
@@ -32,7 +31,7 @@ public struct GuestPaths: Sendable, Hashable {
     public enum Location: Sendable, Hashable {
         /// Inside `/projects`: a file the app reads and writes directly.
         case host(URL, guest: String)
-        /// Anywhere else: reached through commands in iSH.
+        /// Anywhere else: reached through commands in Linux.
         case guest(String)
 
         public var guestPath: String {
@@ -62,7 +61,7 @@ public struct GuestPaths: Sendable, Hashable {
         let relative = String(guest.dropFirst(mount.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let host = relative.isEmpty ? projectsHost : projectsHost.appendingPathComponent(relative)
         // Symlinks are followed for the existing part of the path; a link out of the projects
-        // folder sends the path through iSH instead.
+        // folder sends the path through Linux instead.
         let resolvedRoot = Self.resolvingExistingPart(projectsHost)
         let resolved = Self.resolvingExistingPart(host)
         guard resolved == resolvedRoot || resolved.hasPrefix(resolvedRoot + "/") else { return .guest(guest) }

@@ -11,7 +11,7 @@ import MCP
 /// A string becomes `{"detail": ...}` (the SDK shows it as the error text); other values are dropped.
 actor ErrorDataNormalizingTransport: Transport {
     let inner: any Transport
-    nonisolated let logger = Logger(label: "agentios.mcp.transport")
+    nonisolated let logger = Logger(label: "localagent.mcp.transport")
 
     init(wrapping inner: any Transport) {
         self.inner = inner

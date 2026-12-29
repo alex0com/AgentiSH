@@ -1,4 +1,5 @@
 import AgentCore
+import AgentLinux
 import SwiftUI
 
 /// App settings, presented as a sheet with its own navigation stack.
@@ -37,6 +38,7 @@ struct SettingsView: View {
                     NavigationLink { TextSettings() } label: { Label("Text", systemImage: "textformat.size") }
                     NavigationLink { ChatSettings() } label: { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
                     NavigationLink { ToolsSettings() } label: { Label("Tools & MCP", systemImage: "wrench.and.screwdriver") }
+                    NavigationLink { PromptsSettingsView() } label: { Label("Prompts", systemImage: "text.quote") }
                     NavigationLink { AdvancedSettings() } label: { Label("Advanced", systemImage: "slider.horizontal.3") }
                 }
 
@@ -44,7 +46,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink { HelpView() } label: { Label("Help", systemImage: "questionmark.circle") }
-                    NavigationLink { AboutView() } label: { Label("About AgentiSH", systemImage: "info.circle") }
+                    NavigationLink { AboutView() } label: { Label("About Local Agent Shell", systemImage: "info.circle") }
                 }
             }
             .navigationTitle("Settings")
@@ -59,40 +61,21 @@ struct SettingsView: View {
     }
 }
 
-/// The Linux environment: its state, and a reset at the next launch (iSH can't restart).
+/// Linux: what new projects start with, and the Linux that runs now.
 private struct LinuxSettingsSection: View {
     @Environment(AppModel.self) private var app
-    @State private var confirmReset = false
-    @AppStorage(AppModel.resetLinuxKey) private var resetPending = false
 
     var body: some View {
+        @Bindable var store = app.settingsStore
         Section {
-            LabeledContent("Alpine Linux (iSH)", value: stateLabel)
-            if resetPending {
-                Button("Cancel Reset", systemImage: "arrow.uturn.backward") { resetPending = false }
-            } else {
-                Button("Reset Linux Environment…", systemImage: "arrow.counterclockwise", role: .destructive) { confirmReset = true }
+            LinuxEnvironmentRow(title: "New Projects", environment: $store.settings.defaultLinux)
+            if let running = app.linux.machineOwner {
+                LinuxStatusRow(container: running, title: app.workspace(running.id)?.displayName)
             }
         } header: {
             Text("Linux")
         } footer: {
-            Text(resetPending
-                 ? "Linux will be reset the next time AgentiSH starts. Close the app from the app switcher and open it again."
-                 : "Projects live in Files → AgentiSH → Projects. Resetting removes installed packages and files outside /projects; project folders are kept.")
-        }
-        .confirmationDialog("Reset the Linux environment?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Reset at Next Launch", role: .destructive) { resetPending = true }
-        } message: {
-            Text("Installed packages and everything outside /projects are removed. Your projects and their files stay.")
-        }
-    }
-
-    private var stateLabel: String {
-        switch app.linuxState {
-        case .idle, .booting: "Starting…"
-        case .installing(let fraction): "Setting up \(Int(fraction * 100))%"
-        case .ready: "Ready"
-        case .failed: "Failed"
+            Text("Each project has its own 64-bit Linux, set up when the project is created. Projects live in Files → LocalAgent → Projects. To reset a project's Linux or change its kernel, open the project's settings.")
         }
     }
 }
@@ -384,7 +367,7 @@ private struct AboutView: View {
                 LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")
             }
             Section {
-                Text("AgentiSH runs an AI agent on your device: a model on the device or on a server you choose, with commands running in Alpine Linux (iSH) inside the app. It has no analytics.")
+                Text("Local Agent Shell runs an AI agent on your device: a model on the device or on a server you choose, with commands running in a 64-bit Linux of each project's own, inside the app. It has no analytics.")
                     .font(.callout)
             }
             Section("Open Source") {
@@ -393,7 +376,7 @@ private struct AboutView: View {
                 }
             }
             Section {
-                Text("AgentiSH is free software under the GNU General Public License, version 3, like iSH, which it includes. Its source code is available to everyone who receives the app.")
+                Text("Local Agent Shell is free software under the GNU General Public License, version 3, like SwiptermKit, the container engine it includes. Its source code is available to everyone who receives the app. Parts of its Linux setup are adapted from Swipterm by nekohasekai (GPL 3.0).")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -410,9 +393,14 @@ private struct AboutView: View {
         ("swift-log", "Apache 2.0"),
         ("swift-nio", "Apache 2.0"),
         ("EventSource", "MIT"),
-        ("iSH", "GPL 3.0"),
-        ("libarchive", "BSD 2-Clause"),
-        ("Alpine Linux", "Various (GPL, MIT…)"),
+        ("SwiptermKit", "GPL 3.0"),
+        ("Swipterm (setup scripts)", "GPL 3.0"),
+        ("Linux kernel", "GPL 2.0"),
+        ("sing, sing-tun", "GPL 3.0"),
+        ("XZ Utils", "0BSD"),
+        ("Zstandard", "BSD 3-Clause"),
+        ("Go", "BSD 3-Clause"),
+        ("Linux distributions", "Various (GPL, MIT…)"),
         ("SwiftTerm", "MIT"),
         ("mlx-swift-lm", "MIT"),
         ("swift-transformers", "Apache 2.0"),

@@ -1,4 +1,5 @@
 import AgentCore
+import AgentPrompt
 import Foundation
 
 /// How much tool output goes back to the model.
@@ -16,10 +17,11 @@ public struct AgentToolLimits: Sendable, Hashable {
     public static let remote = AgentToolLimits(outputBytes: 30_000)
 }
 
-/// The agent's built-in tools: files in the project, commands and packages in iSH, and web pages.
+/// The agent's built-in tools: files in the project, commands and packages in the project's Linux, and
+/// web pages.
 public struct AgentToolSource: ToolProviding {
-    public static let sourceID = "agentios.tools"
-    public static let sourceName = "iSH"
+    public static let sourceID = "localagent.tools"
+    public static let sourceName = "Linux"
 
     public enum Name: String, CaseIterable, Sendable {
         case runCommand = "run_command"
@@ -34,6 +36,10 @@ public struct AgentToolSource: ToolProviding {
     }
 
     public let paths: GuestPaths
+    public let system: LinuxSystem
+    /// The prompt set and library the tool descriptions come from.
+    public let profile: PromptProfile
+    private let prompts: PromptLibrary
     private let files: FileTools
     private let shell: ShellTools
     private let fetcher: FetchTool
@@ -41,13 +47,19 @@ public struct AgentToolSource: ToolProviding {
     public init(
         runner: any CommandRunner,
         paths: GuestPaths,
+        system: LinuxSystem,
         limits: AgentToolLimits,
         state: AgentToolState,
+        profile: PromptProfile = .compact,
+        prompts: PromptLibrary = PromptLibrary(),
         fetch: (@Sendable (URL) async throws -> (data: Data, contentType: String, status: Int, finalURL: URL))? = nil
     ) {
         self.paths = paths
+        self.system = system
+        self.profile = profile
+        self.prompts = prompts
         files = FileTools(paths: paths, runner: runner)
-        shell = ShellTools(paths: paths, runner: runner, state: state, outputLimit: limits.outputBytes)
+        shell = ShellTools(paths: paths, runner: runner, system: system, state: state, outputLimit: limits.outputBytes)
         fetcher = FetchTool(fetch: fetch ?? FetchTool.live, outputLimit: limits.outputBytes)
         self.limits = limits
     }
@@ -57,7 +69,7 @@ public struct AgentToolSource: ToolProviding {
     // MARK: ToolProviding
 
     public func tools(for selection: ToolSelection) async -> [ToolDefinition] {
-        Self.definitions
+        Self.definitions(for: system, profile: profile, prompts: prompts)
     }
 
     public func canExecute(_ tool: ToolDefinition) -> Bool {
@@ -115,13 +127,26 @@ public struct AgentToolSource: ToolProviding {
 
     // MARK: Definitions
 
+    /// The tools, described for `system` by the prompt set's `tool.<name>` entries.
+    public static func definitions(for system: LinuxSystem, profile: PromptProfile = .compact, prompts: PromptLibrary = PromptLibrary()) -> [ToolDefinition] {
+        let context = AgentPrompts.context(projectPath: GuestPaths.projectsMount, system: system, listing: [], instructions: nil)
+        return definitions.map { tool in
+            var tool = tool
+            let described = (try? prompts.toolDescription(tool.originalName, profile: profile, context: context))
+                ?? (try? PromptLibrary().toolDescription(tool.originalName, profile: profile, context: context))
+            if let described { tool.description = described }
+            return tool
+        }
+    }
+
+    /// The tools with generic descriptions (`definitions(for:)` names the system).
     public static let definitions: [ToolDefinition] = [
-        tool(.runCommand, "Run a shell command in the project folder (BusyBox sh on Alpine Linux). Returns the exit code and output.",
+        tool(.runCommand, "Run a shell command in the project folder. Returns the exit code and output.",
              properties: [
                 "command": string("The command line to run."),
                 "timeout_seconds": integer("Seconds before the command is stopped (default 60, max 600)."),
              ], required: ["command"]),
-        tool(.installPackage, "Install Alpine Linux packages with apk, for example python3, nodejs or git.",
+        tool(.installPackage, "Install packages with the system's package manager, for example python3 or git.",
              properties: ["packages": ["type": "array", "items": ["type": "string"], "description": "Package names."]],
              required: ["packages"]),
         tool(.readFile, "Read a text file. Returns numbered lines.",

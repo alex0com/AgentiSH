@@ -2,7 +2,7 @@ import Foundation
 import AgentCore
 import Security
 
-/// API keys and MCP secrets in the Keychain (generic passwords, service "agentios").
+/// API keys and MCP secrets in the Keychain (generic passwords, service "localagent").
 ///
 /// Items are readable after the first unlock, so a reply can finish while the phone is locked.
 /// Values are cached in memory so the Keychain is read once per secret.
@@ -11,7 +11,7 @@ final class KeychainSecretStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [String: String?] = [:]
 
-    init(service: String = "agentios") {
+    init(service: String = LegacyData.keychainService) {
         self.service = service
     }
 
@@ -43,7 +43,7 @@ final class KeychainSecretStore: SecretStore, @unchecked Sendable {
         var item = base
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        item[kSecAttrLabel as String] = "AgentiSH: \(ref.account)"
+        item[kSecAttrLabel as String] = "Local Agent Shell: \(ref.account)"
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [

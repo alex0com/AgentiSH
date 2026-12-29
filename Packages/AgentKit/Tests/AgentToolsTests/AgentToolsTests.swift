@@ -4,16 +4,21 @@ import Foundation
 import Testing
 @testable import AgentTools
 
-/// A tool source on a temporary project, with the host shell standing in for iSH.
+extension LinuxSystem {
+    static let alpine = LinuxSystem(name: "Alpine Linux v3.25", osReleaseID: "alpine", kernel: "built-in kernel")
+    static let debian = LinuxSystem(name: "Debian GNU/Linux 13 (trixie)", osReleaseID: "debian", kernel: "built-in kernel")
+}
+
+/// A tool source on a temporary project, with the host shell standing in for the project's Linux.
 struct Fixture {
     let runner: HostCommandRunner
     let source: AgentToolSource
     let paths: GuestPaths
 
-    init(limits: AgentToolLimits = .remote, fetch: (@Sendable (URL) async throws -> (data: Data, contentType: String, status: Int, finalURL: URL))? = nil) throws {
+    init(system: LinuxSystem = .alpine, limits: AgentToolLimits = .remote, fetch: (@Sendable (URL) async throws -> (data: Data, contentType: String, status: Int, finalURL: URL))? = nil) throws {
         runner = try HostCommandRunner.temporary(slug: "demo")
         paths = runner.paths
-        source = AgentToolSource(runner: runner, paths: paths, limits: limits, state: AgentToolState(), fetch: fetch)
+        source = AgentToolSource(runner: runner, paths: paths, system: system, limits: limits, state: AgentToolState(), fetch: fetch)
     }
 
     func call(_ name: AgentToolSource.Name, _ arguments: JSONValue) async throws -> ToolResult {
@@ -37,10 +42,10 @@ struct Fixture {
 
 @Suite("Guest paths")
 struct GuestPathsTests {
-    let paths = GuestPaths(projectsHost: URL(fileURLWithPath: "/tmp/agentios-paths/Projects"), slug: "demo")
+    let paths = GuestPaths(projectsHost: URL(fileURLWithPath: "/tmp/localagent-paths/Projects"), slug: "demo")
 
     @Test func relativePathsStartAtTheProject() {
-        #expect(paths.resolve("src/main.py") == .host(URL(fileURLWithPath: "/tmp/agentios-paths/Projects/demo/src/main.py"), guest: "/projects/demo/src/main.py"))
+        #expect(paths.resolve("src/main.py") == .host(URL(fileURLWithPath: "/tmp/localagent-paths/Projects/demo/src/main.py"), guest: "/projects/demo/src/main.py"))
         #expect(paths.resolve(".").guestPath == "/projects/demo")
         #expect(paths.resolve("").guestPath == "/projects/demo")
         #expect(paths.resolve("./a/../b.txt").guestPath == "/projects/demo/b.txt")
@@ -66,7 +71,7 @@ struct GuestPathsTests {
 
     @Test func symlinksOutOfTheProjectsFolderGoThroughISH() throws {
         let fixture = try Fixture()
-        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("agentios-outside-\(UUID().uuidString.prefix(6))")
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("localagent-outside-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: fixture.file("escape"), withDestinationURL: outside)
         #expect(fixture.paths.resolve("escape/secret.txt") == .guest("/projects/demo/escape/secret.txt"))
@@ -233,23 +238,36 @@ struct ShellToolTests {
         #expect(result.textForModel == "exit 3 (no output)")
     }
 
-    @Test func aptIsRefusedWithAlpineNames() async throws {
+    @Test func otherPackageManagersAreRefusedWithLocalNames() async throws {
         let fixture = try Fixture()
         let result = try await fixture.call(.runCommand, ["command": "sudo apt-get install -y python3-pip build-essential"])
         #expect(result.isError)
-        #expect(result.textForModel.contains("Alpine Linux (iSH)"))
+        #expect(result.textForModel.contains("this is Alpine Linux v3.25, which uses apk"))
         #expect(result.textForModel.contains(#"install_package(["py3-pip", "build-base"])"#))
         #expect(await fixture.runner.executed.isEmpty, "nothing runs")
         let chained = try await fixture.call(.runCommand, ["command": "cd x && apt update"])
         #expect(chained.isError)
-        let services = try await fixture.call(.runCommand, ["command": "systemctl start nginx"])
-        #expect(services.textForModel.contains("no init system"))
+        let brew = try await fixture.call(.runCommand, ["command": "brew install jq"])
+        #expect(brew.textForModel.contains("brew doesn't exist here"))
+
+        let debian = try Fixture(system: .debian)
+        let apk = try await debian.call(.runCommand, ["command": "apk add py3-pip build-base"])
+        #expect(apk.textForModel.contains(#"which uses apt. Use the install_package tool, for example install_package(["python3-pip", "build-essential"])"#))
+        let apt = try await debian.call(.runCommand, ["command": "apt-get --version >/dev/null; echo ran"])
+        #expect(!apt.textForModel.contains("doesn't exist here"), "the system's own package manager runs")
+        #expect(apt.textForModel.contains("\nran"))
+    }
+
+    @Test func servicesAreNotRefused() async throws {
+        let fixture = try Fixture(system: .debian)
+        let result = try await fixture.call(.runCommand, ["command": "systemctl --version >/dev/null 2>&1; echo ran"])
+        #expect(result.textForModel.contains("\nran"))
     }
 
     @Test func sudoIsRemoved() async throws {
         let fixture = try Fixture()
         let result = try await fixture.call(.runCommand, ["command": "sudo -E echo hi"])
-        #expect(result.textForModel == "Removed sudo: you are root in iSH.\nexit 0\nhi")
+        #expect(result.textForModel == "Removed sudo: you are root.\nexit 0\nhi")
     }
 
     @Test func missingCommandsGetAnInstallHint() async throws {
@@ -278,11 +296,45 @@ struct ShellToolTests {
         await fixture.runner.stub("apk add", stdout: "(1/2) Installing python3\nOK: 60 MiB in 30 packages")
         let result = try await fixture.call(.installPackage, ["packages": "python pip"])
         #expect(!result.isError)
-        #expect(result.textForModel.hasPrefix("Alpine names: python → python3, pip → py3-pip\nInstalled: python3 py3-pip"))
+        #expect(result.textForModel.hasPrefix("Package names here: python → python3, pip → py3-pip\nInstalled: python3 py3-pip"))
         _ = try await fixture.call(.installPackage, ["packages": ["git"]])
         let scripts = await fixture.runner.scripts
         #expect(scripts.filter { $0 == "apk update" }.count == 1)
         #expect(scripts.contains("apk add --no-progress 'python3' 'py3-pip'"))
+    }
+
+    @Test func aptInstallsWithDebianNames() async throws {
+        let fixture = try Fixture(system: .debian)
+        await fixture.runner.stub("apt-get update")
+        await fixture.runner.stub("DEBIAN_FRONTEND=noninteractive apt-get install", stdout: "Setting up python3-pip")
+        let result = try await fixture.call(.installPackage, ["packages": ["py3-pip", "build-base", "git"]])
+        #expect(!result.isError)
+        #expect(result.textForModel.hasPrefix("Package names here: py3-pip → python3-pip, build-base → build-essential\nInstalled: python3-pip build-essential git"))
+        let scripts = await fixture.runner.scripts
+        #expect(scripts.first == "apt-get update")
+        #expect(scripts.contains("DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends 'python3-pip' 'build-essential' 'git'"))
+    }
+
+    @Test func aptReportsUnknownPackages() async throws {
+        let fixture = try Fixture(system: .debian)
+        await fixture.runner.stub("apt-get update")
+        await fixture.runner.stub("DEBIAN_FRONTEND=noninteractive apt-get install", exitCode: 100, stderr: "E: Unable to locate package pyhton3")
+        await fixture.runner.stub("apt-cache search", stdout: "python3\npython3-dev")
+        let result = try await fixture.call(.installPackage, ["packages": ["pyhton3"]])
+        #expect(result.isError)
+        #expect(result.textForModel.contains("No package named pyhton3. Similar packages: python3, python3-dev"))
+    }
+
+    @Test func packageManagersFromOSRelease() {
+        #expect(PackageManager(osReleaseID: "ubuntu") == .apt)
+        #expect(PackageManager(osReleaseID: "rocky", idLike: ["rhel", "centos", "fedora"]) == .dnf)
+        #expect(PackageManager(osReleaseID: "linuxmint", idLike: ["ubuntu", "debian"]) == .apt)
+        #expect(PackageManager(osReleaseID: "archarm") == .pacman)
+        #expect(PackageManager(osReleaseID: "something") == .unknown)
+        #expect(PackageManager.pacman.unknownPackages(in: "error: target not found: pyhton") == ["pyhton"])
+        #expect(PackageManager.dnf.unknownPackages(in: "No match for argument: pyhton") == ["pyhton"])
+        #expect(PackageNames.map(["build-essential", "python3-pip"], for: .dnf).packages == ["gcc", "gcc-c++", "make", "python3-pip"])
+        #expect(PackageNames.map(["python3", "pip"], for: .pacman).packages == ["python", "python-pip"])
     }
 
     @Test func unknownPackagesGetSuggestions() async throws {
@@ -301,6 +353,8 @@ struct ShellToolTests {
 @Suite("Tool source")
 struct ToolSourceTests {
     @Test func definitionsAreCompleteAndSmall() throws {
+        let described = AgentToolSource.definitions(for: .debian)
+        #expect(described.first { $0.name == "install_package" }?.description?.hasPrefix("Install Debian GNU/Linux 13 (trixie) packages with apt") == true)
         let names = AgentToolSource.definitions.map(\.name)
         #expect(Set(names).count == names.count)
         #expect(names == AgentToolSource.Name.allCases.map(\.rawValue))
@@ -333,11 +387,13 @@ struct ToolSourceTests {
         #expect(result.textForModel == "HTTP 200 https://example.com (text/html; charset=utf-8)\n\n## Hello\nWorld & more")
     }
 
-    @Test func promptTeachesISH() {
-        let prompt = AgentPrompts.system(projectPath: "/projects/demo", listing: ["main.py", "src/"], instructions: "Use tabs.")
+    @Test func promptDescribesTheSystem() {
+        let prompt = AgentPrompts.system(projectPath: "/projects/demo", system: .debian, listing: ["main.py", "src/"], instructions: "Use tabs.")
         #expect(prompt.contains("/projects/demo"))
-        #expect(prompt.contains("install_package"))
-        #expect(prompt.contains("Never apt"))
+        #expect(prompt.contains("Debian GNU/Linux 13 (trixie), 64-bit ARM"))
+        #expect(prompt.contains("install_package tool (apt)"))
+        #expect(!prompt.contains("musl"))
+        #expect(AgentPrompts.system(projectPath: "/projects/demo", system: .alpine, listing: [], instructions: nil).contains("musl libc"))
         #expect(prompt.contains("main.py, src/"))
         #expect(prompt.hasSuffix("Project instructions (AGENT.md):\nUse tabs."))
         #expect(prompt.utf8.count < 2000, "the system prompt stays small")

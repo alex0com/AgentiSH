@@ -1,5 +1,5 @@
 // Copy to Config/Local.xcconfig (git-ignored) and fill in.
 //
-// PRODUCT_BUNDLE_IDENTIFIER = com.example.agentish
+// PRODUCT_BUNDLE_IDENTIFIER = com.example.localagent
 // DEVELOPMENT_TEAM = ABCDE12345
 // CODE_SIGN_STYLE = Automatic

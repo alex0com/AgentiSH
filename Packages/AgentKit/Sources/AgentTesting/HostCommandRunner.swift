@@ -7,7 +7,7 @@ import Foundation
 public actor HostCommandRunner: CommandRunner {
     public nonisolated let paths: GuestPaths
     public private(set) var executed: [ExecSpec] = []
-    /// Scripted results for commands that start with a prefix (e.g. `apk`), checked before running.
+    /// Scripted results for commands that start with a prefix (e.g. `apt-get`), checked before running.
     private var stubs: [(prefix: String, result: ExecResult)] = []
 
     public init(paths: GuestPaths) {
@@ -16,7 +16,7 @@ public actor HostCommandRunner: CommandRunner {
 
     /// A runner on a fresh temporary projects folder with an empty project `slug`.
     public static func temporary(slug: String = "test") throws -> HostCommandRunner {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("agentios-host-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("localagent-host-\(UUID().uuidString.prefix(8))", isDirectory: true)
         let paths = GuestPaths(projectsHost: root, slug: slug)
         try FileManager.default.createDirectory(at: paths.projectHost, withIntermediateDirectories: true)
         return HostCommandRunner(paths: paths)

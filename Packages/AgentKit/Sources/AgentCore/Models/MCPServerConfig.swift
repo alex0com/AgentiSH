@@ -1,8 +1,8 @@
 import Foundation
 
-/// How agentios reaches an MCP server.
+/// How the app reaches an MCP server.
 public enum MCPTransportConfig: Codable, Sendable, Hashable {
-    /// agentios launches the server process and talks JSON-RPC over stdin/stdout.
+    /// The app launches the server process and talks JSON-RPC over stdin/stdout.
     case stdio(command: String, args: [String], env: [String: String], cwd: String?)
     /// Streamable HTTP (current MCP transport).
     case http(url: URL, headers: [String: String])

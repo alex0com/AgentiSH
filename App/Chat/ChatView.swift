@@ -1,4 +1,5 @@
 import AgentCore
+import AgentLinux
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -53,7 +54,7 @@ struct ChatView: View {
         ZStack {
             TranscriptView(controller: controller, workspace: workspace, presentation: presentation)
             if controller.isLoaded && controller.pathMessageCount == 0 {
-                EmptyChatView(workspace: workspace, controller: controller)
+                EmptyChatView(workspace: workspace, controller: controller) { navigator.isTerminalPresented = true }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -249,7 +250,7 @@ private struct ChatModifiers: ViewModifier {
 }
 
 extension Notification.Name {
-    static let scrollTranscriptToBottom = Notification.Name("agentios.scrollTranscriptToBottom")
+    static let scrollTranscriptToBottom = Notification.Name("localagent.scrollTranscriptToBottom")
 }
 
 struct IdentifiedUUID: Identifiable {
@@ -308,6 +309,7 @@ private struct ModelMissingCard: View {
 private struct EmptyChatView: View {
     let workspace: WorkspaceModel
     let controller: ChatController
+    let openTerminal: () -> Void
     @Environment(AppModel.self) private var app
 
     private var starters: [String] {
@@ -329,12 +331,13 @@ private struct EmptyChatView: View {
                 Text("\(workspace.workspace.modelDisplayName) · \(workspace.connection.name)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Ask the agent to build, fix or explore something. It works in \(workspace.paths.projectGuest) in Alpine Linux.")
+                Text("Ask the agent to build, fix or explore something. It works in \(workspace.paths.projectGuest) in \(workspace.container.displayName).")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 6)
             }
+            LinuxSetupCard(container: workspace.container) { openTerminal() }
             HStack(spacing: 8) {
                 if workspace.supportsVision { Badge(text: "Vision", symbol: "eye") }
                 if workspace.supportsTools { Badge(text: "Tools", symbol: "wrench.and.screwdriver") }

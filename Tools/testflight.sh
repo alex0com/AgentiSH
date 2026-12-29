@@ -1,8 +1,8 @@
 #!/bin/bash
-# Archives AgentiSH (Release) and uploads it to App Store Connect for TestFlight.
+# Archives Local Agent Shell (Release) and uploads it to App Store Connect for TestFlight.
 #
 #     Tools/testflight.sh              # archive and upload
-#     Tools/testflight.sh --no-upload  # archive and export build/testflight/agentios.ipa only
+#     Tools/testflight.sh --no-upload  # archive and export build/testflight/LocalAgentShell.ipa only
 #
 # Needs:
 # - Config/Local.xcconfig with your DEVELOPMENT_TEAM and PRODUCT_BUNDLE_IDENTIFIER
@@ -10,7 +10,7 @@
 # - An app in App Store Connect with that bundle ID (My Apps → + → New App).
 # - Xcode signed in to the team's Apple account (Xcode → Settings → Accounts), or an App Store
 #   Connect API key in ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID.
-# - The iSH build tools: brew install xcodegen meson ninja llvm lld
+# - XcodeGen: brew install xcodegen
 #
 # The build number is the date and time (YYYYMMDD.HHMM) unless BUILD_NUMBER is set; the version
 # is MARKETING_VERSION in Config/Shared.xcconfig.
@@ -33,16 +33,15 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
     AUTH=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
 
-ARCHIVE=build/AgentiSH.xcarchive
+ARCHIVE=build/LocalAgentShell.xcarchive
 EXPORT=build/testflight
-echo "AgentiSH $VERSION ($BUILD), $BUNDLE, team $TEAM"
+echo "Local Agent Shell $VERSION ($BUILD), $BUNDLE, team $TEAM"
 
 xcodegen generate --quiet
-Tools/fetch-rootfs.sh
 
 rm -rf "$ARCHIVE"
 xcodebuild archive \
-    -project agentios.xcodeproj -scheme agentios -configuration Release \
+    -project LocalAgentShell.xcodeproj -scheme LocalAgentShell -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
     -skipPackagePluginValidation -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} \
     CURRENT_PROJECT_VERSION="$BUILD" \
@@ -62,7 +61,7 @@ xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTIONS"
 grep -q "EXPORT SUCCEEDED" build/export.log || { echo "error: export failed; see build/export.log"; exit 1; }
 
 if [ $UPLOAD = 1 ]; then
-    echo "Uploaded AgentiSH $VERSION ($BUILD). It appears in App Store Connect → TestFlight after processing (usually 5–30 minutes)."
+    echo "Uploaded Local Agent Shell $VERSION ($BUILD). It appears in App Store Connect → TestFlight after processing (usually 5–30 minutes)."
 else
     echo "Exported $EXPORT/$(ls "$EXPORT" | grep -m1 '\.ipa$'). Upload it with Transporter or rerun without --no-upload."
 fi

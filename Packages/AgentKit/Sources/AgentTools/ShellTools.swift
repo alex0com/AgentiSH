@@ -3,18 +3,21 @@ import Foundation
 
 /// State the tools keep for the whole app session.
 public actor AgentToolState {
-    /// `apk update` ran in this session.
-    private(set) var packageIndexReady = false
+    /// Projects whose package index was updated in this session, by project folder.
+    private var updatedIndexes: Set<String> = []
 
     public init() {}
 
-    func markPackageIndexReady() { packageIndexReady = true }
+    func isPackageIndexReady(_ project: String) -> Bool { updatedIndexes.contains(project) }
+
+    func markPackageIndexReady(_ project: String) { updatedIndexes.insert(project) }
 }
 
 /// run_command and install_package.
 struct ShellTools: Sendable {
     let paths: GuestPaths
     let runner: any CommandRunner
+    let system: LinuxSystem
     let state: AgentToolState
     let outputLimit: Int
 
@@ -28,10 +31,10 @@ struct ShellTools: Sendable {
         guard !command.isEmpty else { return .text("command is empty.", isError: true) }
         var notes: [String] = []
 
-        if let refusal = Self.refusal(for: command) { return .text(refusal, isError: true) }
+        if let refusal = Self.refusal(for: command, system: system) { return .text(refusal, isError: true) }
         if let withoutSudo = Self.removingSudo(command) {
             command = withoutSudo
-            notes.append("Removed sudo: you are root in iSH.")
+            notes.append("Removed sudo: you are root.")
         }
 
         let timeout = min(max(timeoutSeconds ?? Self.defaultTimeout, 1), Self.maxTimeout)
@@ -59,25 +62,18 @@ struct ShellTools: Sendable {
         return .text(output, isError: result.timedOut || result.exitCode != 0)
     }
 
-    /// Commands that can't work in iSH, answered with what to do instead.
-    static func refusal(for command: String) -> String? {
+    /// Package managers that don't exist on `system`, answered with what to do instead.
+    static func refusal(for command: String, system: LinuxSystem) -> String? {
+        let manager = system.packageManager
         for segment in segments(command) {
             var words = segment.split(whereSeparator: \.isWhitespace).map(String.init)
             if words.first == "sudo" { words.removeFirst() }
             guard let first = words.first else { continue }
-            switch first {
-            case "apt", "apt-get", "aptitude", "yum", "dnf", "brew", "pacman", "zypper", "snap", "port":
-                let wanted = words.drop { $0 != "install" && $0 != "add" && $0 != "-S" }.dropFirst().filter { !$0.hasPrefix("-") }
-                let packages = PackageNames.alpine(for: Array(wanted)).packages
-                let example = packages.isEmpty ? #"install_package(["python3"])"# : "install_package([\(packages.map { "\"\($0)\"" }.joined(separator: ", "))])"
-                return "\(first) doesn't exist here: this is Alpine Linux (iSH), which uses apk. Use the install_package tool, for example \(example)."
-            case "systemctl", "service", "journalctl":
-                return "iSH has no init system or services. Run the program directly, or in the background: nohup program > program.log 2>&1 &"
-            case "docker", "podman":
-                return "Docker can't run in iSH. Install what you need with install_package and run it directly."
-            default:
-                continue
-            }
+            guard PackageManager.allCommandNames.contains(first), !manager.commandNames.contains(first) else { continue }
+            let wanted = words.drop { !["install", "add", "-S"].contains($0) }.dropFirst().filter { !$0.hasPrefix("-") }
+            let packages = PackageNames.map(Array(wanted), for: manager).packages
+            let example = packages.isEmpty ? #"install_package(["git"])"# : "install_package([\(packages.map { "\"\($0)\"" }.joined(separator: ", "))])"
+            return "\(first) doesn't exist here: this is \(system.name), which uses \(manager.displayName). Use the install_package tool, for example \(example)."
         }
         return nil
     }
@@ -101,7 +97,7 @@ struct ShellTools: Sendable {
             .split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    /// `sh: python: not found` (BusyBox) or `sh: python: command not found` (bash) → `python`.
+    /// `sh: python: not found` (dash, BusyBox) or `sh: python: command not found` (bash) → `python`.
     static func missingCommand(in stderr: String) -> String? {
         for line in stderr.split(separator: "\n") {
             let parts = line.components(separatedBy: ": ")
@@ -114,14 +110,18 @@ struct ShellTools: Sendable {
     }
 
     private func installHint(for command: String) async -> String {
-        var package = PackageNames.packageProviding(command: command)
-        if package == nil {
+        let manager = system.packageManager
+        var package = PackageNames.packageProviding(command: command, for: manager)
+        if package == nil, manager == .apk {
             package = await search(["cmd:\(command)"]).first
         }
         if let package {
             return "\(command) is not installed. Install it with install_package([\"\(package)\"])."
         }
-        return "\(command) is not installed. Find its package with install_package, or search with run_command: apk search \(command)"
+        if let search = manager.searchCommand(FileTools.quote(command)) {
+            return "\(command) is not installed. Find its package with install_package, or search with run_command: \(search)"
+        }
+        return "\(command) is not installed. Find its package and install it with install_package."
     }
 
     /// Exit code, then stdout, then stderr, each capped.
@@ -150,32 +150,36 @@ struct ShellTools: Sendable {
         guard !names.isEmpty else { return .text(#"packages is empty. Example: install_package(["python3"])"#, isError: true) }
         let invalid = names.filter { !PackageNames.isValid($0) }
         guard invalid.isEmpty else {
-            return .text("Not valid package names: \(invalid.joined(separator: ", ")). Give names only, like python3 or py3-pip.", isError: true)
+            return .text("Not valid package names: \(invalid.joined(separator: ", ")). Give names only, like python3 or git.", isError: true)
         }
-        let mapped = PackageNames.alpine(for: names)
+        let manager = system.packageManager
+        let mapped = PackageNames.map(names, for: manager)
+        let quoted = mapped.packages.map(FileTools.quote).joined(separator: " ")
+        guard let installCommand = manager.installCommand(quoted) else {
+            return .text("install_package doesn't know how to install packages on \(system.name). Use run_command with the system's package manager.", isError: true)
+        }
         var lines: [String] = []
         if !mapped.renamed.isEmpty {
-            lines.append("Alpine names: " + mapped.renamed.map { "\($0.from) → \($0.to)" }.joined(separator: ", "))
+            lines.append("Package names here: " + mapped.renamed.map { "\($0.from) → \($0.to)" }.joined(separator: ", "))
         }
 
-        if !(await state.packageIndexReady) {
-            let update = try? await runner.exec(.shell("apk update", workdir: paths.projectGuest, timeout: .seconds(180), captureLimit: 64 << 10))
-            if let update, update.exitCode == 0 {
-                await state.markPackageIndexReady()
+        if let update = manager.updateCommand, !(await state.isPackageIndexReady(paths.slug)) {
+            let result = try? await runner.exec(.shell(update, workdir: paths.projectGuest, timeout: .seconds(300), captureLimit: 64 << 10))
+            if let result, result.exitCode == 0 {
+                await state.markPackageIndexReady(paths.slug)
             } else {
-                let detail = update.map { Self.format($0, outputLimit: 1500) } ?? "apk didn't run"
+                let detail = result.map { Self.format($0, outputLimit: 1500) } ?? "\(manager.displayName) didn't run"
                 return .text((lines + ["Couldn't update the package index (is the iPhone online?).", detail]).joined(separator: "\n"), isError: true)
             }
         }
 
-        let quoted = mapped.packages.map(FileTools.quote).joined(separator: " ")
         let result: ExecResult
         do {
-            result = try await runner.exec(.shell("apk add --no-progress \(quoted)", workdir: paths.projectGuest, timeout: .seconds(Self.maxTimeout), captureLimit: 256 << 10))
+            result = try await runner.exec(.shell(installCommand, workdir: paths.projectGuest, timeout: .seconds(Self.maxTimeout), captureLimit: 256 << 10))
         } catch is CancellationError {
             return .text("Cancelled.", isError: true)
         } catch {
-            return .text("Couldn't run apk: \(error.localizedDescription)", isError: true)
+            return .text("Couldn't run \(manager.displayName): \(error.localizedDescription)", isError: true)
         }
 
         if result.exitCode == 0 {
@@ -186,14 +190,14 @@ struct ShellTools: Sendable {
         }
 
         let output = result.stdout.string + "\n" + result.stderr.string
-        let missing = Self.unknownPackages(in: output)
+        let missing = manager.unknownPackages(in: output)
         if missing.isEmpty {
-            lines.append("apk add failed.")
+            lines.append("\(manager.displayName) failed.")
             lines.append(Self.format(result, outputLimit: 2000))
             return .text(lines.joined(separator: "\n"), isError: true)
         }
         for name in missing {
-            let suggestions = await search([name, "cmd:\(name)"])
+            let suggestions = await search(manager == .apk ? [name, "cmd:\(name)"] : [name])
             if suggestions.isEmpty {
                 lines.append("No package named \(name).")
             } else {
@@ -204,19 +208,12 @@ struct ShellTools: Sendable {
         return .text(lines.joined(separator: "\n"), isError: true)
     }
 
-    /// Names apk couldn't find: `  foo (no such package):`.
-    static func unknownPackages(in output: String) -> [String] {
-        output.split(separator: "\n").compactMap { line in
-            guard line.contains("(no such package)") else { return nil }
-            return line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first
-        }
-    }
-
-    /// `apk search -q` for each query, merged, at most 8 names.
+    /// The package manager's search for each query, merged, at most 8 names.
     private func search(_ queries: [String]) async -> [String] {
         var names: [String] = []
         for query in queries {
-            guard let result = try? await runner.exec(.shell("apk search -q \(FileTools.quote(query)) | head -n 8", workdir: paths.projectGuest, timeout: .seconds(30), captureLimit: 16 << 10)),
+            guard let command = system.packageManager.searchCommand(FileTools.quote(query)),
+                  let result = try? await runner.exec(.shell(command, workdir: paths.projectGuest, timeout: .seconds(60), captureLimit: 16 << 10)),
                   result.exitCode == 0 else { continue }
             for name in result.stdout.string.split(separator: "\n").map(String.init) where !names.contains(name) {
                 names.append(name)
@@ -226,30 +223,66 @@ struct ShellTools: Sendable {
     }
 }
 
-/// Package names from other systems, in Alpine.
+/// Package names from other systems in the names of the system's package manager. Debian's names are
+/// the common ground: other names map to them, and they map to each manager's.
 enum PackageNames {
-    /// Debian, Homebrew and common short names → Alpine package names.
-    static let aliases: [String: [String]] = [
-        "python": ["python3"], "python3-pip": ["py3-pip"], "pip": ["py3-pip"], "pip3": ["py3-pip"],
-        "python3-venv": ["python3"], "python-is-python3": ["python3"],
-        "build-essential": ["build-base"], "gcc": ["build-base"], "g++": ["build-base"], "cc": ["build-base"],
-        "clang": ["clang"], "node": ["nodejs"], "nodejs-npm": ["npm"],
-        "ssh": ["openssh-client"], "openssh": ["openssh-client"], "golang": ["go"], "rustc": ["rust"],
-        "sqlite3": ["sqlite"], "libsqlite3-dev": ["sqlite-dev"], "libssl-dev": ["openssl-dev"],
-        "dnsutils": ["bind-tools"], "netcat": ["netcat-openbsd"], "nc": ["netcat-openbsd"],
-        "ps": ["procps"], "rg": ["ripgrep"], "fd-find": ["fd"], "lua": ["lua5.4"],
-        "vim-nox": ["vim"], "neovim": ["neovim"], "xz-utils": ["xz"], "zlib1g-dev": ["zlib-dev"],
+    /// Alpine, Arch, Homebrew and short names → Debian names.
+    static let debianNames: [String: [String]] = [
+        "python": ["python3"], "pip": ["python3-pip"], "pip3": ["python3-pip"], "py3-pip": ["python3-pip"],
+        "python-pip": ["python3-pip"], "python-is-python3": ["python3"],
+        "build-base": ["build-essential"], "base-devel": ["build-essential"], "gcc": ["build-essential"],
+        "g++": ["build-essential"], "cc": ["build-essential"],
+        "node": ["nodejs"], "nodejs-npm": ["npm"],
+        "ssh": ["openssh-client"], "openssh": ["openssh-client"], "openssh-clients": ["openssh-client"],
+        "golang": ["golang-go"], "go": ["golang-go"], "rust": ["rustc"],
+        "sqlite": ["sqlite3"], "sqlite-dev": ["libsqlite3-dev"], "openssl-dev": ["libssl-dev"], "zlib-dev": ["zlib1g-dev"],
+        "bind-tools": ["dnsutils"], "bind-utils": ["dnsutils"], "netcat": ["netcat-openbsd"], "nc": ["netcat-openbsd"],
+        "ps": ["procps"], "procps-ng": ["procps"], "rg": ["ripgrep"], "fd": ["fd-find"], "lua": ["lua5.4"],
+        "vim-nox": ["vim"], "xz": ["xz-utils"],
     ]
 
-    /// Commands → the package that provides them, for "not found" hints without a network call.
+    /// Debian names → each manager's, where they differ.
+    static let managerNames: [PackageManager: [String: [String]]] = [
+        .apk: [
+            "python3-pip": ["py3-pip"], "python3-venv": ["python3"], "build-essential": ["build-base"],
+            "golang-go": ["go"], "rustc": ["rust"], "sqlite3": ["sqlite"], "libsqlite3-dev": ["sqlite-dev"],
+            "libssl-dev": ["openssl-dev"], "zlib1g-dev": ["zlib-dev"], "dnsutils": ["bind-tools"], "fd-find": ["fd"],
+            "xz-utils": ["xz"],
+        ],
+        .dnf: rpmNames(openSSH: "openssh-clients"),
+        .tdnf: rpmNames(openSSH: "openssh-clients"),
+        .zypper: rpmNames(openSSH: "openssh-clients"),
+        .pacman: [
+            "python3": ["python"], "python3-pip": ["python-pip"], "python3-venv": ["python"], "build-essential": ["base-devel"],
+            "golang-go": ["go"], "rustc": ["rust"], "sqlite3": ["sqlite"], "libsqlite3-dev": ["sqlite"],
+            "openssh-client": ["openssh"], "dnsutils": ["bind"], "netcat-openbsd": ["openbsd-netcat"], "procps": ["procps-ng"],
+            "fd-find": ["fd"], "lua5.4": ["lua"], "xz-utils": ["xz"], "libssl-dev": ["openssl"], "zlib1g-dev": ["zlib"],
+        ],
+        .xbps: [
+            "python3-venv": ["python3"], "build-essential": ["base-devel"], "golang-go": ["go"], "rustc": ["rust"],
+            "sqlite3": ["sqlite"], "libsqlite3-dev": ["sqlite-devel"], "openssh-client": ["openssh"], "dnsutils": ["bind-utils"],
+            "fd-find": ["fd"], "xz-utils": ["xz"], "libssl-dev": ["openssl-devel"], "zlib1g-dev": ["zlib-devel"],
+        ],
+    ]
+
+    private static func rpmNames(openSSH: String) -> [String: [String]] {
+        [
+            "python3-venv": ["python3"], "build-essential": ["gcc", "gcc-c++", "make"], "golang-go": ["golang"],
+            "rustc": ["rust", "cargo"], "sqlite3": ["sqlite"], "libsqlite3-dev": ["sqlite-devel"], "openssh-client": [openSSH],
+            "dnsutils": ["bind-utils"], "procps": ["procps-ng"], "libssl-dev": ["openssl-devel"], "zlib1g-dev": ["zlib-devel"],
+            "xz-utils": ["xz"], "lua5.4": ["lua"],
+        ]
+    }
+
+    /// Commands → the Debian package that provides them, for "not found" hints without a network call.
     static let commands: [String: String] = [
-        "python": "python3", "python3": "python3", "pip": "py3-pip", "pip3": "py3-pip",
-        "node": "nodejs", "npm": "npm", "npx": "npm", "gcc": "build-base", "cc": "build-base",
-        "g++": "build-base", "make": "build-base", "git": "git", "curl": "curl", "bash": "bash",
+        "python": "python3", "python3": "python3", "pip": "python3-pip", "pip3": "python3-pip",
+        "node": "nodejs", "npm": "npm", "npx": "npm", "gcc": "build-essential", "cc": "build-essential",
+        "g++": "build-essential", "make": "build-essential", "git": "git", "curl": "curl", "wget": "wget", "bash": "bash",
         "rg": "ripgrep", "jq": "jq", "vim": "vim", "nano": "nano", "ssh": "openssh-client",
-        "sqlite3": "sqlite", "go": "go", "ruby": "ruby", "perl": "perl", "lua": "lua5.4",
-        "file": "file", "less": "less", "tree": "tree", "zip": "zip", "htop": "htop",
-        "clang": "clang", "cargo": "cargo", "rustc": "rust", "php": "php83", "tmux": "tmux",
+        "sqlite3": "sqlite3", "go": "golang-go", "ruby": "ruby", "perl": "perl", "lua": "lua5.4",
+        "file": "file", "less": "less", "tree": "tree", "zip": "zip", "unzip": "unzip", "htop": "htop",
+        "clang": "clang", "cargo": "cargo", "rustc": "rustc", "php": "php", "tmux": "tmux", "ps": "procps",
     ]
 
     struct Mapped: Equatable {
@@ -261,23 +294,39 @@ enum PackageNames {
         }
     }
 
-    static func alpine(for names: [String]) -> Mapped {
+    /// `names` in `manager`'s names. Managers without a table (Portage, Nix, Slackware) get them as given.
+    static func map(_ names: [String], for manager: PackageManager) -> Mapped {
         var packages: [String] = []
         var renamed: [(String, String)] = []
         for name in names {
-            let lowered = name.lowercased()
-            let targets = aliases[lowered] ?? [name]
+            let targets = targets(for: name, manager: manager)
             if targets != [name] { renamed.append((name, targets.joined(separator: " "))) }
             for target in targets where !packages.contains(target) { packages.append(target) }
         }
         return Mapped(packages: packages, renamed: renamed)
     }
 
-    static func packageProviding(command: String) -> String? {
-        commands[command]
+    private static func targets(for name: String, manager: PackageManager) -> [String] {
+        switch manager {
+        case .emerge, .nix, .slackpkg, .unknown:
+            return [name]
+        default:
+            let debian = debianNames[name.lowercased()] ?? [name]
+            let table = managerNames[manager] ?? [:]
+            var result: [String] = []
+            for package in debian {
+                for target in table[package] ?? [package] where !result.contains(target) { result.append(target) }
+            }
+            return result
+        }
+    }
+
+    static func packageProviding(command: String, for manager: PackageManager) -> String? {
+        guard let debian = commands[command] else { return nil }
+        return targets(for: debian, manager: manager).first
     }
 
     static func isValid(_ name: String) -> Bool {
-        !name.isEmpty && name.count < 100 && name.allSatisfy { $0.isLetter || $0.isNumber || "._+-".contains($0) } && !name.hasPrefix("-")
+        !name.isEmpty && name.count < 100 && name.allSatisfy { $0.isLetter || $0.isNumber || "._+-/@".contains($0) } && !name.hasPrefix("-")
     }
 }

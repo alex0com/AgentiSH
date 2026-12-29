@@ -10,6 +10,11 @@ final class BackgroundActivity {
 
     private var tasks: [UUID: UIBackgroundTaskIdentifier] = [:]
     private var notificationsRequested = false
+    /// Called when the app is in the background and no reply runs any more (Linux is suspended then).
+    var onIdleInBackground: (@MainActor () -> Void)?
+
+    /// No reply keeps the app running.
+    var isIdle: Bool { tasks.isEmpty }
 
     /// A generation started for `conversationID`.
     func begin(_ conversationID: UUID) {
@@ -40,6 +45,9 @@ final class BackgroundActivity {
             UNUserNotificationCenter.current().add(request)
         }
         if let identifier = tasks.removeValue(forKey: conversationID) {
+            if tasks.isEmpty, UIApplication.shared.applicationState == .background {
+                onIdleInBackground?()
+            }
             UIApplication.shared.endBackgroundTask(identifier)
         }
     }

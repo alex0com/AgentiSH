@@ -70,7 +70,7 @@ struct HelpTopic: Identifiable {
     static let all: [HelpTopic] = [
         HelpTopic(title: "Getting Started", icon: "sparkles", sections: [
             Section(heading: "", paragraphs: [
-                "AgentiSH runs an AI agent on your iPhone or iPad. You give it a task; it reads and writes files and runs commands in a small Linux system inside the app, then tells you what it did.",
+                "Local Agent Shell runs an AI agent on your iPhone or iPad. You give it a task; it reads and writes files and runs commands in a small Linux system inside the app, then tells you what it did.",
                 "1. Tap **New Project…**, give the project a name and choose a model: a model on this device (tap **Get Models…** to download one; Qwen3.5 4B is a good start) or a model on a server.",
                 "2. Describe a task, for example \"Write a Python script that prints the primes below 50 and run it.\"",
                 "3. Allow the agent's commands as it asks, or let it work on its own in the project's settings (ⓘ).",
@@ -82,19 +82,20 @@ struct HelpTopic: Identifiable {
         ]),
         HelpTopic(title: "The Linux Environment", icon: "terminal", sections: [
             Section(heading: "", paragraphs: [
-                "Commands run in Alpine Linux, emulated by iSH inside the app. It is a real but small Linux: 32-bit x86, BusyBox tools, no systemd and no Docker. Programs run more slowly than on a computer.",
-                "Install software with apk, Alpine's package manager. The agent has a tool for it, and you can use the terminal:",
-            ], code: ["apk add python3 py3-pip git", "apk search nodejs"]),
+                "Each project has a Linux of its own: a 64-bit ARM distribution such as Debian, Ubuntu, Fedora, Arch or Alpine, which you choose when you create the project. It is set up once (a download of 30–100 MB) and runs inside the app. Programs run more slowly than on a computer.",
+                "The **Built-in** kernel runs as native code, so only programs are emulated; it's the fastest. The **Distribution** kernel is the distribution's own, emulated too: slower, but the real kernel and its modules. Change it in the project's settings (ⓘ).",
+                "Install software with the distribution's package manager. The agent has a tool for it, and you can use the terminal, for example on Debian:",
+            ], code: ["apt-get install -y python3-pip git", "apt-cache search nodejs"]),
             Section(heading: "Files", paragraphs: [
-                "Each project's folder is /projects/<name> in Linux. The same folder is in the Files app under AgentiSH → Projects, so you can open, share or add files there.",
-                "Packages you install and files outside /projects stay in the app's Linux system. **Settings → Reset Linux Environment** starts it fresh; project folders are kept.",
+                "Each project's folder is /projects/<name> in Linux. The same folder is in the Files app under LocalAgent → Projects, so you can open, share or add files there.",
+                "Packages you install and files outside /projects stay in the project's Linux. **Reset Linux…** in the project's settings (ⓘ) sets it up again, optionally as another distribution; the project folder is kept. Removing a project deletes its Linux.",
             ]),
             Section(heading: "Terminal", paragraphs: [
                 "Tap the terminal button in a task to open a shell in the project's folder: instead of the chat on iPhone, under it on iPad. Each project keeps its terminal while the app runs.",
                 "The bar above the keyboard has Esc, Ctrl, Tab and the arrow keys.",
             ]),
             Section(heading: "Limits", paragraphs: [
-                "Linux stops when you leave the app and continues when you come back; long commands may be cut short. Programs built for glibc or 64-bit x86 don't run: install Alpine packages instead.",
+                "One project's Linux runs at a time: another project's commands stop it when it's idle. Linux pauses when you leave the app (after a running reply ends) and continues when you come back; long commands may be cut short. Programs built for x86 don't run: install the distribution's ARM packages instead.",
             ]),
         ]),
         HelpTopic(title: "Agent Tools and Permissions", icon: "hammer", sections: [
@@ -111,6 +112,7 @@ struct HelpTopic: Identifiable {
             Section(heading: "", paragraphs: [
                 "Models under **On This iPhone** (or iPad) run on the device itself, with no network. Tap **Get Models…** to download one. Models marked good for agents use tools reliably.",
                 "Downloaded models are open-weight models converted for MLX, from Hugging Face. The library suggests models that fit this device; you can also enter any mlx-community model ID.",
+                "Models are kept inside the app unless you choose a folder: **Get Models… → Storage → Choose Folder…**, for example On My iPhone → Models. Then they survive deleting or replacing the app, other apps such as GUeeeChat can use the same folder, and MLX model folders you copy there with Finder or AirDrop (named like mlx-community__Qwen3.5-4B-4bit) appear in the library.",
             ]),
             Section(heading: "Memory", paragraphs: [
                 "iOS gives an app only part of the device's memory: about 6 GB on a 12 GB iPhone. A model needs its download size plus room for the task. The library marks each model **Fits**, **Tight fit** or **Too big**, and the app checks again before loading one.",
@@ -139,7 +141,7 @@ struct HelpTopic: Identifiable {
             ]),
             Section(heading: "Still not found?", paragraphs: [
                 "• Allow incoming connections in the computer's firewall.",
-                "• Check Settings → Privacy & Security → Local Network → AgentiSH is on.",
+                "• Check Settings → Privacy & Security → Local Network → Local Agent Shell is on.",
                 "• Use **Test Connection** in the server's settings; each step says what went wrong.",
             ]),
         ]),
@@ -154,7 +156,7 @@ struct HelpTopic: Identifiable {
         HelpTopic(title: "Settings and Precedence", icon: "slider.horizontal.3", sections: [
             Section(heading: "", paragraphs: [
                 "Sampling (temperature, top-p…) and an extra system prompt can be set for **this task**, for **this project**, or for the **server**. The first level that has a value wins: task, project, then server. Values that aren't set anywhere aren't sent.",
-                "The agent's own instructions (how to use iSH and its tools) always come first; a system prompt you set is added after them.",
+                "The agent's own instructions (how to use the project's Linux and its tools) always come first; a system prompt you set is added after them.",
                 "Thinking follows the model's default, which is on for most on-device models: small models need it to plan their steps. Change it in a task's or project's settings.",
             ]),
         ]),
@@ -175,7 +177,7 @@ struct HelpTopic: Identifiable {
         HelpTopic(title: "Data and Privacy", icon: "lock", sections: [
             Section(heading: "", paragraphs: [
                 "Projects, tasks, servers and settings are stored on this device. API keys and MCP tokens are kept in the Keychain.",
-                "AgentiSH has no analytics. With a model on this device, nothing leaves the device unless the agent downloads something (packages, web pages). With a server model, your tasks go to that server.",
+                "Local Agent Shell has no analytics. With a model on this device, nothing leaves the device unless the agent downloads something (packages, web pages). With a server model, your tasks go to that server.",
                 "Deleted tasks stay in Recently Deleted for the number of days set in Settings → General.",
             ]),
         ]),

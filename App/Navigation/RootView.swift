@@ -140,8 +140,8 @@ private struct SplitView: View {
                 navigator.dismissSheet { navigator.sheet = .newProject(ModelChoice(connectionID: device.id, modelID: modelID)) }
             }
         case .newProject(let preset):
-            NewProjectSheet(preset: preset) { name, model in
-                navigator.dismissSheet { navigator.createProject(name: name, model: model) }
+            NewProjectSheet(preset: preset) { name, model, linux in
+                navigator.dismissSheet { navigator.createProject(name: name, model: model, linux: linux) }
             }
         case .changeModel(let workspaceID):
             if let workspace = app.workspace(workspaceID) {

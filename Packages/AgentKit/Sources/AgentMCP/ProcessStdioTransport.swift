@@ -5,7 +5,7 @@ import AgentCore
 import Logging
 import MCP
 
-/// MCP stdio transport for a server process that agentios launches itself:
+/// MCP stdio transport for a server process that the app launches itself:
 /// newline-delimited JSON-RPC on the child's stdin/stdout, stderr captured for the log.
 public actor ProcessStdioTransport: Transport {
     public let logger: Logger
@@ -37,7 +37,7 @@ public actor ProcessStdioTransport: Transport {
         self.workingDirectory = workingDirectory
         self.onStderr = onStderr
         self.onExit = onExit
-        self.logger = Logger(label: "agentios.mcp.stdio")
+        self.logger = Logger(label: "localagent.mcp.stdio")
         (stream, continuation) = AsyncThrowingStream<Data, Swift.Error>.makeStream(bufferingPolicy: .unbounded)
     }
 

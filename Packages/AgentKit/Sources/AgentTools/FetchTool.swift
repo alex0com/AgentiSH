@@ -4,7 +4,8 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// fetch_url: downloads with URLSession on the device (iSH's emulated network stack is slow).
+/// fetch_url: downloads with URLSession on the device (faster than the emulated Linux, and with the
+/// device's proxy and VPN settings).
 struct FetchTool: Sendable {
     /// Body, content type and HTTP status for a URL. Replaced in tests.
     typealias Fetch = @Sendable (URL) async throws -> (data: Data, contentType: String, status: Int, finalURL: URL)
@@ -14,7 +15,7 @@ struct FetchTool: Sendable {
 
     static let live: Fetch = { url in
         var request = URLRequest(url: url, timeoutInterval: 30)
-        request.setValue("agentios/1.0 (fetch_url)", forHTTPHeaderField: "User-Agent")
+        request.setValue("LocalAgentShell/1.0 (fetch_url)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         let http = response as? HTTPURLResponse
         return (data, http?.value(forHTTPHeaderField: "Content-Type") ?? "", http?.statusCode ?? 200, response.url ?? url)

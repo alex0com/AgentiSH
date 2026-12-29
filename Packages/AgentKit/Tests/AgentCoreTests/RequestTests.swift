@@ -65,7 +65,7 @@ struct OpenAIRequestBuilderTests {
         let decoded = try JSONDecoder().decode(SamplingSettings.self, from: data)
         #expect(decoded[.repetitionPenalty] == .double(1.1))
         #expect(decoded[.temperature] == .double(0.7))
-        #expect(decoded.values.count == 2, "keys agentios no longer offers are dropped")
+        #expect(decoded.values.count == 2, "keys the app no longer offers are dropped")
     }
 
     @Test func standardLevelsSendReasoningEffort() throws {
@@ -371,7 +371,7 @@ struct CurlAndURLTests {
     @Test func curlMasksKeyAndUsesHeredoc() throws {
         let request = try OpenAIRequestBuilder(connection: .openAI(), apiKey: "sk-real").urlRequest(for: ChatRequest(model: "gpt", messages: [.text(.user, "it's")]))
         let masked = CurlRenderer.render(request)
-        #expect(masked.contains("\"Authorization: Bearer $AGENTIOS_API_KEY\""))
+        #expect(masked.contains("\"Authorization: Bearer $LOCALAGENT_API_KEY\""))
         #expect(!masked.contains("sk-real"))
         #expect(masked.contains("<<'JSON'"))
         #expect(masked.contains("-N"))
@@ -384,6 +384,6 @@ struct CurlAndURLTests {
         let qwen = CurlRenderer.examples(connection: server, apiKey: nil, model: "m", settings: settings(template: enableThinking)).map(\.id)
         #expect(qwen.contains("thinking-Off") && qwen.contains("thinking-On"))
         let openai = CurlRenderer.examples(connection: .openAI(), apiKey: nil, model: "m", settings: EffectiveSettings())
-        #expect(openai.first { $0.id == "models" }?.command.contains("$AGENTIOS_API_KEY") == true)
+        #expect(openai.first { $0.id == "models" }?.command.contains("$LOCALAGENT_API_KEY") == true)
     }
 }

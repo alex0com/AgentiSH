@@ -172,6 +172,16 @@ public struct StreamAccumulator: Sendable {
             for output in splitter.flush() {
                 changes += apply(output, now: now)
             }
+            // The template opened the reasoning but the model answered without ever closing it, and
+            // stopped on its own (not cut off): what looked like thinking was the answer.
+            if reason == .stop, splitter.neverClosedOpeningReasoning, tools.finalizedToolCalls().isEmpty,
+               blocks.allSatisfy({ if case .thinking = $0 { return true } else { return false } }) {
+                let text = blocks.map(\.text).joined()
+                blocks = text.isEmpty ? [] : [.text(text)]
+                openThinkingIndex = nil
+                thinkingStartedAt = nil
+                changes.append(.blocksReplaced(blocks))
+            }
             changes += closeThinking(now: now)
             finishReason = reason
             updateMetrics(now: now, finished: true)

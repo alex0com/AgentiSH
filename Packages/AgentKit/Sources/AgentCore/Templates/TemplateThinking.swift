@@ -172,8 +172,8 @@ public enum ThinkingTemplateAnalyzer {
         var notes: [String] = []
         if Set(options.map(\.1)).count < 2 {
             // A value written into the prompt as is (gpt-oss: "Reasoning: {{ reasoning_effort }}").
-            if let a = render(.string("agentios-probe-a")), let b = render(.string("agentios-probe-b")),
-               a != b, a.contains("agentios-probe-a") {
+            if let a = render(.string("localagent-probe-a")), let b = render(.string("localagent-probe-b")),
+               a != b, a.contains("localagent-probe-a") {
                 options = ["low", "medium", "high"].compactMap { level in render(.string(level)).map { (.string(level), $0) } }
                 notes.append("The template accepts any value for \(name); low, medium and high are common ones. Edit them if the model card lists others.")
             } else {

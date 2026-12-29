@@ -22,7 +22,7 @@ public final class URLSessionHTTPClient: NSObject, HTTPClient, URLSessionDataDel
         super.init()
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        queue.name = "agentios.http"
+        queue.name = "localagent.http"
         configuration.timeoutIntervalForResource = 24 * 60 * 60
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
     }

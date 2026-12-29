@@ -31,7 +31,7 @@ public struct AgenticTotals: Codable, Sendable, Hashable {
     }
 }
 
-/// Where a number came from: the server's own timing, or agentios's clock.
+/// Where a number came from: the server's own timing, or the app's clock.
 public enum MetricSource: String, Codable, Sendable, Hashable {
     case server
     case client

@@ -1,10 +1,10 @@
-// Draws the AgentiSH app icon (1024 px, light and dark) into the asset catalog.
+// Draws the Local Agent Shell app icon (1024 px, light and dark) into the asset catalog.
 //
 //     swift Tools/make-icon.swift            # from the repository root
 //     swift Tools/make-icon.swift out.png    # only the light 1024 px icon, to another file
 //
 // Adapted from the macOS harness app's icon, and made different on purpose: a deep teal ground
-// instead of indigo, a robot whose visor shows a shell prompt (the Linux shell, iSH) instead of a
+// instead of indigo, a robot whose visor shows a shell prompt (the Linux shell) instead of a
 // face, and a phone bubble where harness has a container. iOS masks the square to its own shape,
 // so the art is full-bleed and opaque (App Store icons can't have transparency). All glyphs are
 // drawn here (SF Symbols may not be used in app icons).

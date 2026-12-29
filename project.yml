@@ -1,12 +1,12 @@
-# XcodeGen spec for agentios (iPhone and iPad). Generate the project with:
+# XcodeGen spec for Local Agent Shell (iPhone and iPad). Generate the project with:
 #
 #     xcodegen generate
 #
-# The generated agentios.xcodeproj is committed too, so XcodeGen is only needed after
+# The generated LocalAgentShell.xcodeproj is committed too, so XcodeGen is only needed after
 # changing this file or adding, moving or removing source files. Build settings live in
 # Config/*.xcconfig.
 
-name: agentios
+name: LocalAgentShell
 
 options:
   deploymentTarget:
@@ -21,6 +21,8 @@ packages:
     path: Packages/AgentKit
   AgentLocal:
     path: Packages/AgentLocal
+  AgentLinux:
+    path: Packages/AgentLinux
   SwiftMath:
     url: https://github.com/mgriebling/SwiftMath
     exactVersion: 1.7.3
@@ -28,17 +30,12 @@ packages:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.20.0
 
-# iSH builds libarchive (for unpacking the root filesystem) with its own small project.
-projectReferences:
-  libarchive:
-    path: Vendor/ish/deps/libarchive.xcodeproj
-
 configFiles:
   Debug: Config/Shared.xcconfig
   Release: Config/Shared.xcconfig
 
 targets:
-  agentios:
+  LocalAgentShell:
     type: application
     platform: iOS
     deploymentTarget: "27.0"
@@ -49,6 +46,8 @@ targets:
     dependencies:
       - package: AgentKit
         product: AgentCore
+      - package: AgentKit
+        product: AgentPrompt
       - package: AgentKit
         product: AgentMarkdown
       - package: AgentKit
@@ -63,8 +62,8 @@ targets:
         product: SwiftTerm
       - package: AgentLocal
         product: AgentLocal
-      - target: ISHKit
-        embed: true
+      - package: AgentLinux
+        product: AgentLinux
       - sdk: PDFKit.framework
       - sdk: WebKit.framework
       - sdk: Security.framework
@@ -78,119 +77,59 @@ targets:
           SWIFT_OPTIMIZATION_LEVEL: -O
           SWIFT_COMPILATION_MODE: wholemodule
 
-  # iSH's Linux kernel (built with meson from Vendor/ish), a C bridge to it, and the Swift layer
-  # the app uses: ISHKernel (boot), ISHRuntime (the agent's commands), ISHPtySession (terminal).
-  ISHKit:
-    type: framework
-    platform: iOS
-    deploymentTarget: "27.0"
-    sources:
-      - path: ISHKit
-        excludes:
-          - "Build/**"
-          - "Resources/**"
-          - "**/.DS_Store"
-        headerVisibility: public
-      - path: Vendor/ish/tools/fakefs.c
-      # Downloaded by Tools/fetch-rootfs.sh in the build phase below.
-      - path: ISHKit/Resources/rootfs.tar.gz
-        optional: true
-        buildPhase: resources
-    preBuildScripts:
-      - name: Download Linux root filesystem
-        script: '"$SRCROOT/Tools/fetch-rootfs.sh"'
-        basedOnDependencyAnalysis: false
-      - name: Build iSH kernel (meson + ninja)
-        script: '"$SRCROOT/ISHKit/Build/build-ish.sh"'
-        basedOnDependencyAnalysis: false
-    dependencies:
-      - target: libarchive/libarchive
-        link: true
-      - sdk: libsqlite3.tbd
-      - sdk: libresolv.tbd
-      # libarchive's
-      - sdk: libbz2.tbd
-      - sdk: libiconv.tbd
-      - sdk: libz.tbd
-    settings:
-      base:
-        PRODUCT_NAME: ISHKit
-        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).ISHKit
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: ""
-        CODE_SIGN_ENTITLEMENTS: ""
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        DEFINES_MODULE: YES
-        SKIP_INSTALL: YES
-        # The build scripts write outside the declared outputs (meson's build folder, the download).
-        ENABLE_USER_SCRIPT_SANDBOXING: NO
-        # meson builds iSH for one architecture.
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
-        ISH_BUILD_DIR: $(CONFIGURATION_TEMP_DIR)/ish-meson
-        GCC_C_LANGUAGE_STANDARD: gnu11
-        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/ish $(SRCROOT)/Vendor/ish/deps/libarchive/libarchive $(SRCROOT)/ISHKit/Bridge $(ISH_BUILD_DIR)
-        LIBRARY_SEARCH_PATHS: $(inherited) $(ISH_BUILD_DIR)
-        OTHER_LDFLAGS: $(inherited) -lish -lish_emu -lfakefs
-        # iSH's headers and fakefs.c aren't written for Xcode's extra warnings.
-        GCC_WARN_ABOUT_MISSING_PROTOTYPES: NO
-        CLANG_WARN_STRICT_PROTOTYPES: NO
-        CLANG_WARN_DOCUMENTATION_COMMENTS: NO
-        WARNING_CFLAGS: -Wno-unused-parameter -Wno-shorten-64-to-32 -Wno-comma -Wno-incompatible-pointer-types-discards-qualifiers
-
-  ISHKitTests:
+  # Real containers in the simulator, hosted in the app: setup, boot, commands, terminals.
+  LinuxTests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "27.0"
     sources:
-      - path: ISHKitTests
+      - path: LinuxTests
     dependencies:
-      - target: ISHKit
-      - target: agentios
+      - target: LocalAgentShell
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: ""
-        PRODUCT_NAME: ISHKitTests
-        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).ISHKitTests
+        PRODUCT_NAME: LinuxTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).LinuxTests
         CODE_SIGN_ENTITLEMENTS: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        # Hosted in the app: the tests boot the same kernel the app does, in its container.
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/agentios.app/agentios
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalAgentShell.app/LocalAgentShell
         BUNDLE_LOADER: $(TEST_HOST)
 
-  agentiosUITests:
+  LocalAgentShellUITests:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "27.0"
     sources:
       - path: UITests
     dependencies:
-      - target: agentios
+      - target: LocalAgentShell
     # The project-level xcconfig describes the app; the test bundle overrides what differs.
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: ""
-        PRODUCT_NAME: agentiosUITests
+        PRODUCT_NAME: LocalAgentShellUITests
         PRODUCT_BUNDLE_IDENTIFIER: $(inherited).UITests
         CODE_SIGN_ENTITLEMENTS: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        TEST_TARGET_NAME: agentios
+        TEST_TARGET_NAME: LocalAgentShell
 
 schemes:
-  agentios:
+  LocalAgentShell:
     build:
       targets:
-        agentios: all
-        ISHKitTests: [test]
-        agentiosUITests: [test]
+        LocalAgentShell: all
+        LinuxTests: [test]
+        LocalAgentShellUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - ISHKitTests
-        - agentiosUITests
+        - LinuxTests
+        - LocalAgentShellUITests
       gatherCoverageData: false
     profile:
       config: Release
