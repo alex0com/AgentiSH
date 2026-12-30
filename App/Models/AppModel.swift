@@ -41,6 +41,8 @@ final class AppModel {
     let onDevice = OnDeviceLibrary()
     /// Every project's Linux container.
     let linux: LinuxContainers
+    /// Keeps Linux running in the background while it sets up or runs.
+    let backgroundLocation = BackgroundLocation()
     /// Tool state for the whole session (whether package indexes were updated).
     let toolState = AgentToolState()
     /// The built-in prompts with the user's edits (Settings → Prompts).
@@ -90,6 +92,13 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.linux.reclaimMemory() }
         }
+        backgroundLocation.setEnabled(settingsStore.settings.keepLinuxRunningInBackground)
+        backgroundLocation.onBackgroundKeepAliveChange = { [weak self] in self?.backgroundKeepAliveChanged() }
+        BackgroundActivity.shared.onIdleInBackground = { [weak self] in self?.suspendLinuxInBackground() }
+        // UI tests turn it off: the location permission alert would cover the app.
+        if ProcessInfo.processInfo.environment["LOCALAGENT_NO_BACKGROUND_LOCATION"] == nil {
+            observeLinuxActivity()
+        }
         Task { await load() }
     }
 
@@ -134,6 +143,7 @@ final class AppModel {
         switch phase {
         case .active:
             linux.resume()
+            backgroundLocation.reconcile()
             startPolling()
         case .background:
             pollTask?.cancel()
@@ -145,15 +155,39 @@ final class AppModel {
             }
             BackgroundActivity.shared.appMovedToBackground()
             // Linux keeps running while a reply does (its commands need it), then stops until the
-            // app is back.
+            // app is back, unless background location keeps the app running.
             if BackgroundActivity.shared.isIdle {
-                linux.suspend()
-            } else {
-                BackgroundActivity.shared.onIdleInBackground = { [weak self] in self?.linux.suspend() }
+                suspendLinuxInBackground()
             }
         default:
             break
         }
+    }
+
+    private func suspendLinuxInBackground() {
+        guard UIApplication.shared.applicationState == .background, !backgroundLocation.isKeepingBackgroundAlive else { return }
+        linux.suspend()
+    }
+
+    private func backgroundKeepAliveChanged() {
+        if backgroundLocation.isKeepingBackgroundAlive {
+            linux.resume()
+        } else if BackgroundActivity.shared.isIdle {
+            suspendLinuxInBackground()
+        }
+    }
+
+    /// Background location runs while a container sets up, boots or runs.
+    private func observeLinuxActivity() {
+        let isActive = withObservationTracking {
+            switch linux.machineOwner?.state {
+            case .installing, .booting, .running: true
+            default: false
+            }
+        } onChange: {
+            Task { @MainActor [weak self] in self?.observeLinuxActivity() }
+        }
+        backgroundLocation.updateContainerActive(isActive)
     }
 
     // MARK: Server status
@@ -536,6 +570,7 @@ final class AppModel {
 
     func settingsChanged() {
         Haptics.isEnabled = settings.haptics
+        backgroundLocation.setEnabled(settings.keepLinuxRunningInBackground)
         for model in workspaceModels.values { model.settingsChanged() }
     }
 

@@ -77,6 +77,16 @@ private struct LinuxSettingsSection: View {
         } footer: {
             Text("Each project has its own 64-bit Linux, set up when the project is created. Projects live in Files → LocalAgent → Projects. To reset a project's Linux or change its kernel, open the project's settings.")
         }
+        Section {
+            Toggle("Keep Running in the Background", isOn: $store.settings.keepLinuxRunningInBackground)
+            if store.settings.keepLinuxRunningInBackground, app.backgroundLocation.isDenied {
+                Button("Allow Location Access…") {
+                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                }
+            }
+        } footer: {
+            Text("While Linux sets up or runs, the app uses background location so that iOS doesn't pause it when you switch to another app. Your location isn't used or stored. Without it, Linux pauses in the background once the agent's reply ends.")
+        }
     }
 }
 

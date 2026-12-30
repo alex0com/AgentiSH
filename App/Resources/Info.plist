@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to send to a model that understands images.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>This keeps your project's Linux running while you use other apps. Your location isn't used or stored.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>This keeps your project's Linux running while you use other apps. Your location isn't used or stored.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Local Agent Shell connects to the AI model servers you add on your network.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -44,6 +48,10 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>

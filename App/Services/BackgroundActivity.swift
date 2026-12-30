@@ -10,7 +10,8 @@ final class BackgroundActivity {
 
     private var tasks: [UUID: UIBackgroundTaskIdentifier] = [:]
     private var notificationsRequested = false
-    /// Called when the app is in the background and no reply runs any more (Linux is suspended then).
+    /// Called when the app is in the background and no reply runs any more (Linux is suspended then,
+    /// unless background location keeps the app running).
     var onIdleInBackground: (@MainActor () -> Void)?
 
     /// No reply keeps the app running.

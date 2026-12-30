@@ -110,6 +110,14 @@ private struct SplitView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openConversation)) { note in
             if let id = note.userInfo?["conversationID"] as? UUID { navigator.openConversation(id) }
         }
+        .alert("No Location Access", isPresented: Bindable(app.backgroundLocation).isPresentingDeniedAlert) {
+            Button("Open Settings") {
+                UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Linux pauses when you switch to another app. To keep it running, allow location access, or turn off Settings → Keep Running in the Background.")
+        }
         .alert("Storage Problem", isPresented: Binding(get: { app.startupError != nil }, set: { if !$0 { app.startupError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

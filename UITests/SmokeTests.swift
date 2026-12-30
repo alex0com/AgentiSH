@@ -19,6 +19,7 @@ final class SmokeTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        app.launchEnvironment["LOCALAGENT_NO_BACKGROUND_LOCATION"] = "1"
         if let archive = ProcessInfo.processInfo.environment["LOCALAGENT_LINUX_ARCHIVE"] {
             app.launchEnvironment["LOCALAGENT_LINUX_ARCHIVE"] = archive
         }

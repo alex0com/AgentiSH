@@ -127,6 +127,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
     // Linux
     /// The distribution, release and kernel New Project starts with.
     public var defaultLinux: LinuxEnvironment
+    /// Keep Linux running while the app is in the background (with background location updates).
+    public var keepLinuxRunningInBackground: Bool
 
     // Connections
 
@@ -168,6 +170,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         mcpHandshakeTimeoutSeconds = 10
         toolLogRetentionDays = 30
         defaultLinux = LinuxEnvironment()
+        keepLinuxRunningInBackground = true
         haptics = true
         showRawOutputToggle = false
         disableReasoningParsing = false
@@ -219,6 +222,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         mcpHandshakeTimeoutSeconds = value(.mcpHandshakeTimeoutSeconds, mcpHandshakeTimeoutSeconds)
         toolLogRetentionDays = value(.toolLogRetentionDays, toolLogRetentionDays)
         defaultLinux = value(.defaultLinux, defaultLinux)
+        keepLinuxRunningInBackground = value(.keepLinuxRunningInBackground, keepLinuxRunningInBackground)
         haptics = value(.haptics, haptics)
         showRawOutputToggle = value(.showRawOutputToggle, showRawOutputToggle)
         disableReasoningParsing = value(.disableReasoningParsing, disableReasoningParsing)
@@ -256,6 +260,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         try container.encode(mcpHandshakeTimeoutSeconds, forKey: .mcpHandshakeTimeoutSeconds)
         try container.encode(toolLogRetentionDays, forKey: .toolLogRetentionDays)
         try container.encode(defaultLinux, forKey: .defaultLinux)
+        try container.encode(keepLinuxRunningInBackground, forKey: .keepLinuxRunningInBackground)
         try container.encode(haptics, forKey: .haptics)
         try container.encode(showRawOutputToggle, forKey: .showRawOutputToggle)
         try container.encode(disableReasoningParsing, forKey: .disableReasoningParsing)
@@ -267,7 +272,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         case showAgenticTurnStats, alwaysExpandToolCalls, fullHeightCodeBlocks, disableAutoScroll, titleMode
         case titlePrompt, pasteLongTextToFileLength, maxImageMegapixels, pdfAsImages, renderMath
         case confirmDelete, keepDeletedDays, starterPrompts, maxAgenticTurns, mcpRequestTimeoutSeconds, mcpHandshakeTimeoutSeconds
-        case toolLogRetentionDays, defaultLinux, haptics
+        case toolLogRetentionDays, defaultLinux, keepLinuxRunningInBackground, haptics
         case showRawOutputToggle, disableReasoningParsing
     }
 }
