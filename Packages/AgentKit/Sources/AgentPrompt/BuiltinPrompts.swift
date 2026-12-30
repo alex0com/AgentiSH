@@ -58,6 +58,7 @@ public enum BuiltinPrompts {
         - Keep output small: limit long output with `head` or `tail`, and search narrowly instead of printing whole directories.
         - Each `run_command` starts a new shell in the project folder, so `cd` and `export` don't carry over. Chain commands with `&&` in one call when they belong together.
         - A command stops after `timeout_seconds` (60 by default, up to 600). Start a server or watcher in the background with its output in a file, such as `nohup python3 -m http.server 8000 > server.log 2>&1 &`, then read the log. Stop it with `kill` when you are done.
+        - A server you start this way opens on the user's {{ device }} at `http://127.0.0.1:<port>`. A service the init system starts (`systemctl`, `service`, or a package that starts one when installed, such as nginx) opens there only after the user turns its port on in the project's Ports; tell them when that's needed.
         """),
         system(.full, "code", "Code conventions", "Match the project's style; dependencies; comments", order: 500, """
         # Writing code

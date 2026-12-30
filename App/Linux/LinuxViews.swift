@@ -257,6 +257,12 @@ struct LinuxInspectorSection: View {
             } else if case .stopped = container.state {
                 Button("Start Linux", systemImage: "play.circle") { container.start() }
             }
+            NavigationLink {
+                LinuxPortsView(container: container)
+            } label: {
+                Label("Ports", systemImage: "network")
+            }
+            .badge(container.ports.hasNewPorts ? Text("New") : nil)
             Button("Show Linux Output", systemImage: "terminal", action: openTerminal)
             Button("Change Distribution…", systemImage: "shippingbox") {
                 newEnvironment = container.environment

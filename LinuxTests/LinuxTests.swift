@@ -95,6 +95,73 @@ struct LinuxTests {
         terminal.close()
     }
 
+    @Test func sharesPortsWithTheDevice() async throws {
+        let port: UInt16 = 18080
+        let id = LinuxPort.ID(number: port)
+        _ = try await run("nohup sh -c 'while true; do nc -l -p \(port) </dev/null; done' >/dev/null 2>&1 &")
+        let ports = Self.container.ports
+        for _ in 0 ..< 50 where !ports.ports.contains(where: { $0.id == id }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let listed = try #require(ports.ports.first { $0.id == id })
+        // Started by an agent command: in a session, so shared without asking.
+        #expect(listed.listeners.contains { $0.isSession })
+        #expect(listed.isShared)
+        #expect(Self.canConnect(port))
+
+        #expect(ports.setForwarding(id, enabled: false) == nil)
+        #expect(!Self.canConnect(port))
+        #expect(ports.ports.first { $0.id == id }?.isForwarded == false)
+
+        #expect(ports.setForwarding(id, enabled: true) == nil)
+        #expect(Self.canConnect(port))
+        _ = try await run("pkill -f 'nc -l -p \(port)'; pkill -f 'while true; do nc' || true")
+    }
+
+    /// A service outside the sessions (as the init system starts nginx) is listed but not shared until
+    /// it's turned on.
+    @Test func sharesServicesWhenTurnedOn() async throws {
+        let port: UInt16 = 18081
+        let id = LinuxPort.ID(number: port)
+        let moved = try await run("""
+        mkdir -p /sys/fs/cgroup/localagent-test && \
+        nohup sh -c 'echo $$ > /sys/fs/cgroup/localagent-test/cgroup.procs && while true; do nc -l -p \(port) </dev/null; done' >/dev/null 2>&1 &
+        sleep 0.5; cat /sys/fs/cgroup/localagent-test/cgroup.procs
+        """)
+        try #require(!moved.stdout.string.isEmpty, "Couldn't start a program outside the sessions: \(moved.stderr.string)")
+        let ports = Self.container.ports
+        for _ in 0 ..< 50 where !ports.ports.contains(where: { $0.id == id }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let listed = try #require(ports.ports.first { $0.id == id })
+        #expect(!listed.listeners.contains { $0.isSession })
+        #expect(!listed.isForwarded)
+        #expect(ports.hasNewPorts)
+        #expect(!Self.canConnect(port))
+
+        #expect(ports.setForwarding(id, enabled: true) == nil)
+        #expect(Self.canConnect(port))
+        _ = ports.markSeen()
+        #expect(!ports.hasNewPorts)
+        #expect(ports.setForwarding(id, enabled: false) == nil)
+        _ = try await run("pkill -f 'nc -l -p \(port)'; pkill -f 'while true; do nc -l -p \(port)' || true")
+    }
+
+    /// Whether something on this device accepts a TCP connection on 127.0.0.1:`port`.
+    nonisolated static func canConnect(_ port: UInt16) -> Bool {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        } == 0
+    }
+
     @Test func keepsPackagesAcrossRestarts() async throws {
         _ = try await run("echo kept > /root/kept.txt")
         await Self.container.stop()

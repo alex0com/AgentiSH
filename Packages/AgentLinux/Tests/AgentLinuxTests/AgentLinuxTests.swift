@@ -1,6 +1,7 @@
 import AgentCore
 import AgentTools
 import Foundation
+import SwiptermKit
 import Testing
 @testable import AgentLinux
 
@@ -110,6 +111,30 @@ struct OSReleaseTests {
 
 /// Real containers: downloads a distribution and boots it. Set `TEST_RUNNER_AGENT_LINUX_INTEGRATION=1`
 /// (`AGENT_LINUX_INTEGRATION=1` with `swift test`), and optionally `AGENT_LINUX_DISTRIBUTION`.
+@Suite("Port forwarding")
+@MainActor
+struct PortForwardingTests {
+    @Test func loadsSavedChoices() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ports-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("""
+        [{"port": {"isUDP": false, "number": 8080}, "isForwarded": true, "isSeen": false},
+         {"port": {"isUDP": true, "number": 53}, "isForwarded": false, "isSeen": true},
+         {"port": {"isUDP": false, "number": 3000}, "isSeen": true}]
+        """.utf8).write(to: file)
+        let ports = PortForwarding(fileURL: file)
+        #expect(ports.savedForwarding == [ContainerPort(.tcp, 8080): true, ContainerPort(.udp, 53): false])
+    }
+
+    @Test func needsRunningLinuxToShare() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ports-\(UUID().uuidString).json")
+        let ports = PortForwarding(fileURL: file)
+        #expect(ports.setForwarding(LinuxPort.ID(number: 8080), enabled: true) == .failed("Linux isn't running."))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(ports.ports.isEmpty && !ports.hasNewPorts)
+    }
+}
+
 @Suite("Containers", .serialized, .enabled(if: Integration.isEnabled))
 @MainActor
 struct ContainerIntegrationTests {

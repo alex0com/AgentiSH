@@ -184,8 +184,8 @@ final class AppModel {
             case .installing, .booting, .running: true
             default: false
             }
-        } onChange: {
-            Task { @MainActor [weak self] in self?.observeLinuxActivity() }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeLinuxActivity() }
         }
         backgroundLocation.updateContainerActive(isActive)
     }

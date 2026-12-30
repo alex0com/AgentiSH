@@ -59,6 +59,7 @@
 		D44B72A062278BBA0FDF6AA8 /* RecentlyDeletedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A31ECAABDAE6C8E9766238B /* RecentlyDeletedView.swift */; };
 		D80723D66F6ECE7AD78D28A6 /* ModelLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99BBD1374E1B2106E596FE7 /* ModelLibraryView.swift */; };
 		DD72FA3AEA97A36060200AF3 /* PromptsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D08553406B1C0EA67B94C48 /* PromptsSettingsView.swift */; };
+		E2A96FDB57CA8970BA5230B2 /* LinuxPortsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77B30BB5D64F1C53A1E2F5A9 /* LinuxPortsView.swift */; };
 		E37C75DD380E7ADB52046AB0 /* BackgroundLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A17A251919B16BC00EE78E5 /* BackgroundLocation.swift */; };
 		E8671FC78C3C0597F3A3D1EE /* AgentLocal in Frameworks */ = {isa = PBXBuildFile; productRef = FD456A3C3B63ABFCD90F496B /* AgentLocal */; };
 		ED8159809A949AFE902640AF /* TranscriptCells.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1239048E4929C5E254346D4B /* TranscriptCells.swift */; };
@@ -125,6 +126,7 @@
 		6A45EB0BB0A10CBF6FAE8319 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
 		6D08553406B1C0EA67B94C48 /* PromptsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptsSettingsView.swift; sourceTree = "<group>"; };
 		72177A4620406E00B2FCDA1E /* Navigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigator.swift; sourceTree = "<group>"; };
+		77B30BB5D64F1C53A1E2F5A9 /* LinuxPortsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinuxPortsView.swift; sourceTree = "<group>"; };
 		820E2A7D7865F728E3EEF3D4 /* LocalAgentShellApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAgentShellApp.swift; sourceTree = "<group>"; };
 		84434EBB31BB23E357930A78 /* LocalAgentShell.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LocalAgentShell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		85F3EA8E72B02F9A057FF874 /* ChatSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSheets.swift; sourceTree = "<group>"; };
@@ -262,6 +264,7 @@
 		576FA15EFFF52D6827A00F6D /* Linux */ = {
 			isa = PBXGroup;
 			children = (
+				77B30BB5D64F1C53A1E2F5A9 /* LinuxPortsView.swift */,
 				9C7D2A2DB950BB75CF7A920D /* LinuxViews.swift */,
 			);
 			path = Linux;
@@ -606,6 +609,7 @@
 				ADEA3777657289FEBB22C0D5 /* InteractionCenter.swift in Sources */,
 				CC163625E401DEE037544353 /* KeychainSecretStore.swift in Sources */,
 				BFD618BCFE0C584244367CF1 /* LegacyData.swift in Sources */,
+				E2A96FDB57CA8970BA5230B2 /* LinuxPortsView.swift in Sources */,
 				5CE02B0196EE43532FFE252E /* LinuxViews.swift in Sources */,
 				C9217F4CACD0018EE0301102 /* LocalAgentShellApp.swift in Sources */,
 				9F90F4BA5A9FBFF145B4346F /* MCPServersView.swift in Sources */,

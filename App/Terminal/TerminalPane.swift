@@ -88,6 +88,7 @@ struct TerminalScreen: View {
                     .lineLimit(1)
                     .truncationMode(.head)
                 Spacer()
+                LinuxPortsButton(container: session.container)
                 switch session.state {
                 case .exited, .failed:
                     Button("Restart", systemImage: "arrow.clockwise") { session.restart() }

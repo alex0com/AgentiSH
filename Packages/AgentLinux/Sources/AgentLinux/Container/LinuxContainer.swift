@@ -57,6 +57,8 @@ public final class LinuxContainer {
     public private(set) var state: State
     /// Setup and boot output.
     public let console = ConsoleLog()
+    /// The ports programs listen on, and which the device shares.
+    public let ports: PortForwarding
 
     let directory: URL
     /// The project folder on the device, mounted in the guest at `projectGuest`.
@@ -81,6 +83,7 @@ public final class LinuxContainer {
         self.projectHost = projectHost
         self.projectGuest = projectGuest
         self.hostname = hostname
+        ports = PortForwarding(fileURL: directory.appendingPathComponent("ports.json"))
         let installation = (try? Data(contentsOf: directory.appendingPathComponent("container.json")))
             .flatMap { try? JSONDecoder().decode(Installation.self, from: $0) }
         self.installation = installation
@@ -186,6 +189,8 @@ public final class LinuxContainer {
     public func reset(to environment: LinuxEnvironment? = nil) async {
         await stop()
         try? FileManager.default.removeItem(at: directory)
+        // The ports to share belong to the project: they stay.
+        ports.persist()
         installation = nil
         console.clear()
         if let environment {
@@ -310,6 +315,7 @@ public final class LinuxContainer {
             initMode: .system,
             kernel: Self.runtimeKernel(for: environment.kernel),
             hostname: hostname,
+            forwarding: ports.savedForwarding,
             consoleOutput: { [weak self] data in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.console.append(data) } }
             },
@@ -330,6 +336,7 @@ public final class LinuxContainer {
                 try await FetchCommand.register(on: runtime, progress: nil)
             }
             self.runtime = runtime
+            ports.attach(runtime.network)
             try await runtime.waitReady(timeout: 300)
             guard generation == bootGeneration else { throw CancellationError() }
             state = .running
@@ -385,6 +392,7 @@ public final class LinuxContainer {
     private func shutDownRuntime() async {
         guard let runtime else { return }
         self.runtime = nil
+        ports.attach(nil)
         await Task.detached { runtime.shutdown() }.value
         manager?.releaseMachine(from: self)
     }
