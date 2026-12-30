@@ -12,8 +12,6 @@ build/
 # SwiftPM
 .build/
 .swiftpm/
-Packages/AgentKit/.build/
-Packages/AgentKit/.swiftpm/
 
 # Local signing overrides (bundle ID, team)
 Config/Local.xcconfig
